@@ -2,7 +2,7 @@ package com.v2ray.ang.service
 
 import android.content.Context
 import com.v2ray.ang.core.AmneziaWgManager
-import com.v2ray.ang.core.CoreConfigManager
+import com.v2ray.ang.core.AndroidCoreEnvironment
 import com.v2ray.ang.core.CoreNativeManager
 import com.v2ray.ang.core.OpenFluxManager
 import com.v2ray.ang.dto.RealPingEvent
@@ -108,7 +108,7 @@ class RealPingWorkerService(
             }
         }
 
-        val configResult = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
+        val configResult = AndroidCoreEnvironment.configManager.getV2rayConfig4Speedtest(guid)
         if (!configResult.status) {
             return retFailure
         }

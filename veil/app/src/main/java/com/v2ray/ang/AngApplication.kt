@@ -12,6 +12,8 @@ import com.tencent.mmkv.MMKV
 import com.v2ray.ang.AppConfig.ANG_PACKAGE
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.util.LogUtil
+import com.v2ray.ang.util.SharedLog
 import com.v2ray.ang.util.Utils
 import java.util.Collections
 
@@ -44,6 +46,16 @@ class AngApplication : MultiDexApplication() {
         super.onCreate()
 
         MMKV.initialize(this)
+
+        SharedLog.sink = { level, tag, message, error ->
+            when {
+                level == "E" && error != null -> LogUtil.e(tag, message, error)
+                level == "E" -> LogUtil.e(tag, message)
+                level == "I" -> LogUtil.i(tag, message)
+                level == "D" -> LogUtil.d(tag, message)
+                else -> LogUtil.w(tag, message)
+            }
+        }
 
         // Initialize WorkManager with the custom configuration
         WorkManager.initialize(this, workManagerConfiguration)

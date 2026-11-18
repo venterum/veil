@@ -11,8 +11,6 @@ import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.net.IDN
-import java.net.Inet6Address
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.MalformedURLException
 import java.net.Proxy
@@ -49,18 +47,7 @@ object HttpUtil {
      * @return The domain in ASCII-compatible (Punycode) format, or the original string if input is an IP or already ASCII.
      */
     fun toIdnDomain(domain: String): String {
-        // Return as is if it's a pure IP address (IPv4 or IPv6)
-        if (Utils.isPureIpAddress(domain)) {
-            return domain
-        }
-
-        // Return as is if already ASCII (English domain or already punycode)
-        if (domain.all { it.code < 128 }) {
-            return domain
-        }
-
-        // Otherwise, convert to ASCII using IDN
-        return IDN.toASCII(domain, IDN.ALLOW_UNASSIGNED)
+        return TextCodec.toIdnDomain(domain)
     }
 
     /**
@@ -71,34 +58,7 @@ object HttpUtil {
      * @return The resolved IP address or the original input (if it's already an IP or resolution fails)
      */
     fun resolveHostToIP(host: String, ipv6Preferred: Boolean = false): List<String>? {
-        try {
-            // If it's already an IP address, return it as a list
-            if (Utils.isPureIpAddress(host)) {
-                return null
-            }
-
-            // Get all IP addresses
-            val addresses = InetAddress.getAllByName(host)
-            if (addresses.isEmpty()) {
-                return null
-            }
-
-            // Sort addresses based on preference
-            val sortedAddresses = if (ipv6Preferred) {
-                addresses.sortedWith(compareByDescending { it is Inet6Address })
-            } else {
-                addresses.sortedWith(compareBy { it is Inet6Address })
-            }
-
-            val ipList = sortedAddresses.mapNotNull { it.hostAddress }
-
-            LogUtil.i(AppConfig.TAG, "Resolved IPs for $host: ${ipList.joinToString()}")
-
-            return ipList
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to resolve host to IP", e)
-            return null
-        }
+        return HostResolver.resolveHostToIP(host, ipv6Preferred)
     }
 
 
@@ -117,8 +77,12 @@ object HttpUtil {
             .url(url)
             .get()
             .header("Connection", "close")
-        if (request.httpPort != 0 && !request.proxyUsername.isNullOrBlank() && !request.proxyPassword.isNullOrBlank()) {
-            requestBuilder.header("Proxy-Authorization", Credentials.basic(request.proxyUsername, request.proxyPassword))
+        if (request.httpPort != 0) {
+            val proxyUsername = request.proxyUsername
+            val proxyPassword = request.proxyPassword
+            if (!proxyUsername.isNullOrBlank() && !proxyPassword.isNullOrBlank()) {
+                requestBuilder.header("Proxy-Authorization", Credentials.basic(proxyUsername, proxyPassword))
+            }
         }
         try {
             client.newCall(requestBuilder.build()).execute().use { response ->
@@ -152,10 +116,11 @@ object HttpUtil {
         while (redirects++ < maxRedirects) {
             if (currentUrl == null) continue
             val client = buildOkHttpClient(request.timeout, request.httpPort, request.proxyUsername, request.proxyPassword, followRedirects = false)
-            val finalUserAgent = if (request.userAgent.isNullOrBlank()) {
+            val requestUserAgent = request.userAgent
+            val finalUserAgent = if (requestUserAgent.isNullOrBlank()) {
                 "v2rayNG/${BuildConfig.VERSION_NAME}"
             } else {
-                request.userAgent
+                requestUserAgent
             }
             val requestBuilder = Request.Builder()
                 .url(currentUrl)
@@ -166,8 +131,12 @@ object HttpUtil {
             applyCustomHeaders(requestBuilder, request)
             applyEmbeddedBasicAuthHeader(currentUrl, requestBuilder)
 
-            if (request.httpPort != 0 && !request.proxyUsername.isNullOrBlank() && !request.proxyPassword.isNullOrBlank()) {
-                requestBuilder.header("Proxy-Authorization", Credentials.basic(request.proxyUsername, request.proxyPassword))
+            if (request.httpPort != 0) {
+                val proxyUsername = request.proxyUsername
+                val proxyPassword = request.proxyPassword
+                if (!proxyUsername.isNullOrBlank() && !proxyPassword.isNullOrBlank()) {
+                    requestBuilder.header("Proxy-Authorization", Credentials.basic(proxyUsername, proxyPassword))
+                }
             }
 
             client.newCall(requestBuilder.build()).execute().use { response ->
@@ -206,10 +175,11 @@ object HttpUtil {
         while (redirects++ < maxRedirects) {
             if (currentUrl == null) continue
             val client = buildOkHttpClient(request.timeout, request.httpPort, request.proxyUsername, request.proxyPassword, followRedirects = false)
-            val finalUserAgent = if (request.userAgent.isNullOrBlank()) {
+            val requestUserAgent = request.userAgent
+            val finalUserAgent = if (requestUserAgent.isNullOrBlank()) {
                 "v2rayNG/${BuildConfig.VERSION_NAME}"
             } else {
-                request.userAgent
+                requestUserAgent
             }
             val requestBuilder = Request.Builder()
                 .url(currentUrl)
@@ -220,8 +190,12 @@ object HttpUtil {
             applyCustomHeaders(requestBuilder, request)
             applyEmbeddedBasicAuthHeader(currentUrl, requestBuilder)
 
-            if (request.httpPort != 0 && !request.proxyUsername.isNullOrBlank() && !request.proxyPassword.isNullOrBlank()) {
-                requestBuilder.header("Proxy-Authorization", Credentials.basic(request.proxyUsername, request.proxyPassword))
+            if (request.httpPort != 0) {
+                val proxyUsername = request.proxyUsername
+                val proxyPassword = request.proxyPassword
+                if (!proxyUsername.isNullOrBlank() && !proxyPassword.isNullOrBlank()) {
+                    requestBuilder.header("Proxy-Authorization", Credentials.basic(proxyUsername, proxyPassword))
+                }
             }
 
             client.newCall(requestBuilder.build()).execute().use { response ->
@@ -258,8 +232,9 @@ object HttpUtil {
     }
 
     private fun applyCustomHeaders(requestBuilder: Request.Builder, request: UrlContentRequest) {
-        if (!request.hwid.isNullOrBlank()) {
-            requestBuilder.header("x-hwid", request.hwid)
+        val hwid = request.hwid
+        if (!hwid.isNullOrBlank()) {
+            requestBuilder.header("x-hwid", hwid)
         }
         request.headers?.forEach { (name, value) ->
             if (!name.isNullOrBlank()) {
@@ -342,8 +317,12 @@ object HttpUtil {
             .url(url)
             .get()
             .header("Connection", "close")
-        if (request.httpPort != 0 && !request.proxyUsername.isNullOrBlank() && !request.proxyPassword.isNullOrBlank()) {
-            requestBuilder.header("Proxy-Authorization", Credentials.basic(request.proxyUsername, request.proxyPassword))
+        if (request.httpPort != 0) {
+            val proxyUsername = request.proxyUsername
+            val proxyPassword = request.proxyPassword
+            if (!proxyUsername.isNullOrBlank() && !proxyPassword.isNullOrBlank()) {
+                requestBuilder.header("Proxy-Authorization", Credentials.basic(proxyUsername, proxyPassword))
+            }
         }
 
         return try {

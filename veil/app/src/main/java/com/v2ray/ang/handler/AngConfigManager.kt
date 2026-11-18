@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import android.text.TextUtils
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
-import com.v2ray.ang.core.CoreConfigManager
+import com.v2ray.ang.core.AndroidCoreEnvironment
 import com.v2ray.ang.dto.HttpResponseWithHeaders
 import com.v2ray.ang.dto.SubscriptionUpdateResult
 import com.v2ray.ang.dto.UrlContentRequest
@@ -136,7 +136,7 @@ object AngConfigManager {
     fun shareFullContent2Clipboard(context: Context, guid: String?): Int {
         try {
             if (guid == null) return -1
-            val result = CoreConfigManager.getV2rayConfig(context, guid)
+            val result = AndroidCoreEnvironment.configManager.getV2rayConfig(guid)
             if (result.status) {
                 Utils.setClipboard(context, result.content)
             } else {

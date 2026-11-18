@@ -12,6 +12,7 @@ import com.v2ray.ang.AppConfig.GEOIP_PRIVATE
 import com.v2ray.ang.AppConfig.GEOSITE_PRIVATE
 import com.v2ray.ang.AppConfig.TAG_DIRECT
 import com.v2ray.ang.AppConfig.VPN
+import com.v2ray.ang.core.AndroidCoreEnvironment
 import com.v2ray.ang.dto.V2rayConfig
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.RulesetItem
@@ -350,13 +351,9 @@ object SettingsManager {
         return null
     }
 
-    fun getSocksUsername(): String? {
-        return MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_USERNAME)?.trim()?.takeIf { it.isNotEmpty() }
-    }
+    fun getSocksUsername(): String? = AndroidCoreEnvironment.socksUsername()
 
-    fun getSocksPassword(): String? {
-        return MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_PASSWORD)?.trim()?.takeIf { it.isNotEmpty() }
-    }
+    fun getSocksPassword(): String? = AndroidCoreEnvironment.socksPassword()
 
     /**
      * Get the HTTP port.
@@ -405,29 +402,13 @@ object SettingsManager {
      * Get domestic DNS servers from preference.
      * @return A list of domestic DNS servers.
      */
-    fun getDomesticDnsServers(): List<String> {
-        val domesticDns =
-            MmkvManager.decodeSettingsString(AppConfig.PREF_DOMESTIC_DNS) ?: AppConfig.DNS_DIRECT
-        val ret = domesticDns.split(",").filter { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) }
-        if (ret.isEmpty()) {
-            return listOf(AppConfig.DNS_DIRECT)
-        }
-        return ret
-    }
+    fun getDomesticDnsServers(): List<String> = AndroidCoreEnvironment.domesticDnsServers()
 
     /**
      * Get remote DNS servers from preference.
      * @return A list of remote DNS servers.
      */
-    fun getRemoteDnsServers(): List<String> {
-        val remoteDns =
-            MmkvManager.decodeSettingsString(AppConfig.PREF_REMOTE_DNS) ?: AppConfig.DNS_PROXY
-        val ret = remoteDns.split(",").filter { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) }
-        if (ret.isEmpty()) {
-            return listOf(AppConfig.DNS_PROXY)
-        }
-        return ret
-    }
+    fun getRemoteDnsServers(): List<String> = AndroidCoreEnvironment.remoteDnsServers()
 
     /**
      * Get VPN DNS servers from preference.
@@ -515,26 +496,19 @@ object SettingsManager {
     /**
      * Get the VPN MTU from settings, defaulting to AppConfig.VPN_MTU.
      */
-    fun getVpnMtu(): Int {
-        return Utils.parseInt(MmkvManager.decodeSettingsString(AppConfig.PREF_VPN_MTU), AppConfig.VPN_MTU)
-    }
+    fun getVpnMtu(): Int = AndroidCoreEnvironment.vpnMtu()
 
     /**
      * Check if HEV TUN is being used.
      * @return True if HEV TUN is used, false otherwise.
      */
-    fun isUsingHevTun(): Boolean {
-        return MmkvManager.decodeSettingsBool(AppConfig.PREF_USE_HEV_TUNNEL, true)
-    }
+    fun isUsingHevTun(): Boolean = AndroidCoreEnvironment.isUsingHevTun()
 
     /**
      * Check if VPN mode is enabled.
      * @return True if VPN mode is enabled, false otherwise.
      */
-    fun isVpnMode(): Boolean {
-        val mode = MmkvManager.decodeSettingsString(AppConfig.PREF_MODE)
-        return mode == null || mode == VPN
-    }
+    fun isVpnMode(): Boolean = AndroidCoreEnvironment.isVpnMode()
 
     /**
      * Check if Hybrid Mode is enabled.
@@ -544,9 +518,7 @@ object SettingsManager {
         return MmkvManager.decodeSettingsString(AppConfig.PREF_MODE) == AppConfig.PROXY_TUN
     }
 
-    fun isRootMode(): Boolean {
-        return MmkvManager.decodeSettingsBool(AppConfig.PREF_ROOT_MODE_ENABLE, false)
-    }
+    fun isRootMode(): Boolean = AndroidCoreEnvironment.isRootMode()
 
     /**
      * Check if TUN is currently enabled (runtime toggle in Hybrid Mode).

@@ -10,7 +10,6 @@ import android.widget.Toast
 import com.v2ray.ang.AngApplication
 import com.v2ray.ang.enums.EConfigType
 import java.io.Serializable
-import java.net.URI
 import java.util.Locale
 
 val Context.v2RayApplication: AngApplication?
@@ -90,23 +89,6 @@ fun Long.toMetricSpeed(): Pair<Float, String> {
     return size.toFloat() to units[unitIndex]
 }
 
-val URI.idnHost: String
-    get() = host?.replace("[", "")?.replace("]", "").orEmpty()
-
-/**
- * Removes all whitespace from the string.
- *
- * @return The string without whitespace.
- */
-fun String?.removeWhiteSpace(): String? = this?.replace(" ", "")
-
-/**
- * Returns null if the string is null or blank, otherwise returns the string itself.
- *
- * @return The string or null.
- */
-fun String?.nullIfBlank(): String? = this?.takeIf { it.isNotBlank() }
-
 /**
  * Converts the string to a Long value, or returns 0 if the conversion fails.
  *
@@ -170,8 +152,6 @@ inline fun <reified T : Serializable> Intent.serializable(key: String): T? = whe
  *
  * @return True if the CharSequence is not null and not empty, false otherwise.
  */
-fun CharSequence?.isNotNullEmpty(): Boolean = !this.isNullOrBlank()
-
 fun String.concatUrl(vararg paths: String): String {
     val builder = StringBuilder(this.trimEnd('/'))
 
@@ -203,13 +183,4 @@ fun String.matchesPattern(regex: Regex?, keyword: String?, ignoreCase: Boolean =
  */
 fun EConfigType.isGroupType(): Boolean {
     return this == EConfigType.POLICYGROUP || this == EConfigType.PROXYCHAIN
-}
-
-/**
- * Checks if the config type is a complex type (Custom, PolicyGroup, or ProxyChain).
- *
- * @return True if the config type is Custom, PolicyGroup, or ProxyChain, false otherwise.
- */
-fun EConfigType.isComplexType(): Boolean {
-    return this == EConfigType.CUSTOM || this == EConfigType.POLICYGROUP || this == EConfigType.PROXYCHAIN
 }

@@ -22,3 +22,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "veil"
 include(":app")
+
+// Pure Kotlin/JVM code shared with the Linux frontends.
+includeBuild("../veil-shared")

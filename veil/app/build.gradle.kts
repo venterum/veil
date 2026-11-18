@@ -126,6 +126,10 @@ android {
 }
 
 dependencies {
+    // Shared Kotlin/JVM code (dto, fmt, config helpers) used by the desktop
+    // frontends too. Sources live in ../veil-shared, wired via includeBuild.
+    implementation("com.vntrum:veil-shared")
+
     // Core Libraries
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar", "*.jar"))))
 

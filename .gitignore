@@ -34,6 +34,19 @@ signing.properties
 # Ignore shared object files
 *.so
 
+# Ignore the veil-daemon build output
+veil-daemon/bin/
+
+# Ignore the veil-shared build output
+veil-shared/build/
+veil-shared/.gradle/
+veil-shared/.kotlin/
+
+# Ignore the veil-desktop build output
+veil-desktop/build/
+veil-desktop/.gradle/
+veil-desktop/.kotlin/
+
 # Ignore Google services JSON
 veil/app/google-services.json
 
@@ -75,3 +88,6 @@ AGENTS.md
 CHANGELOG.md
 
 # Separate projects (not part of veil)
+
+# Local design mockups (never published)
+/docs/mockups/

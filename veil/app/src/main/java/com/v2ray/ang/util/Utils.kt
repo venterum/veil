@@ -32,10 +32,6 @@ import java.util.UUID
 
 object Utils {
 
-    private val IPV4_REGEX =
-        Regex("^([01]?[0-9]?[0-9]|2[0-4][0-9]|25[0-5])\\.([01]?[0-9]?[0-9]|2[0-4][0-9]|25[0-5])\\.([01]?[0-9]?[0-9]|2[0-4][0-9]|25[0-5])\\.([01]?[0-9]?[0-9]|2[0-4][0-9]|25[0-5])$")
-    private val IPV6_REGEX = Regex("^((?:[0-9A-Fa-f]{1,4}))?((?::[0-9A-Fa-f]{1,4}))*::((?:[0-9A-Fa-f]{1,4}))?((?::[0-9A-Fa-f]{1,4}))*|((?:[0-9A-Fa-f]{1,4}))((?::[0-9A-Fa-f]{1,4})){7}$")
-
     /**
      * Convert string to editable for Kotlin.
      *
@@ -65,7 +61,7 @@ object Utils {
      * @return The parsed integer, or the default value if parsing fails.
      */
     fun parseInt(str: String?, default: Int = 0): Int {
-        return str?.toIntOrNull() ?: default
+        return TextCodec.parseInt(str, default)
     }
 
     /**
@@ -107,7 +103,7 @@ object Utils {
      * @return The decoded string, or an empty string if decoding fails.
      */
     fun decode(text: String?): String {
-        return tryDecodeBase64(text) ?: text?.trimEnd('=')?.let { tryDecodeBase64(it) }.orEmpty()
+        return TextCodec.decode(text)
     }
 
     /**
@@ -117,19 +113,7 @@ object Utils {
      * @return The decoded string, or null if decoding fails.
      */
     fun tryDecodeBase64(text: String?): String? {
-        if (text.isNullOrEmpty()) return null
-
-        try {
-            return Base64.decode(text, Base64.NO_WRAP).toString(Charsets.UTF_8)
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to decode standard base64", e)
-        }
-        try {
-            return Base64.decode(text, Base64.NO_WRAP.or(Base64.URL_SAFE)).toString(Charsets.UTF_8)
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to decode URL-safe base64", e)
-        }
-        return null
+        return TextCodec.tryDecodeBase64(text)
     }
 
     /**
@@ -140,16 +124,7 @@ object Utils {
      * @return The base64 encoded string, or an empty string if encoding fails.
      */
     fun encode(text: String, removePadding: Boolean = false): String {
-        return try {
-            var encoded = Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-            if (removePadding) {
-                encoded = encoded.trimEnd('=')
-            }
-            encoded
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to encode text to base64", e)
-            ""
-        }
+        return TextCodec.encode(text, removePadding)
     }
 
     /**
@@ -207,7 +182,7 @@ object Utils {
      * @return True if the string is a pure IP address, false otherwise.
      */
     fun isPureIpAddress(value: String): Boolean {
-        return isIpv4Address(value) || isIpv6Address(value)
+        return TextCodec.isPureIpAddress(value)
     }
 
     /**
@@ -235,10 +210,7 @@ object Utils {
      * @return True if the string is a valid domain name, false otherwise.
      */
     fun isDomainName(input: String?): Boolean {
-        if (input.isNullOrEmpty()) return false
-
-        // Must not be an IP address and must be a valid URL format
-        return !isPureIpAddress(input) && isValidUrl(input)
+        return TextCodec.isDomainName(input)
     }
 
     /**
@@ -248,7 +220,7 @@ object Utils {
      * @return True if the string is a valid IPv4 address, false otherwise.
      */
     private fun isIpv4Address(value: String): Boolean {
-        return IPV4_REGEX.matches(value)
+        return TextCodec.isIpv4Address(value)
     }
 
     /**
@@ -258,11 +230,7 @@ object Utils {
      * @return True if the string is a valid IPv6 address, false otherwise.
      */
     private fun isIpv6Address(value: String): Boolean {
-        var addr = value
-        if (addr.startsWith("[") && addr.endsWith("]")) {
-            addr = addr.drop(1).dropLast(1)
-        }
-        return IPV6_REGEX.matches(addr)
+        return TextCodec.isIpv6Address(value)
     }
 
     /**
@@ -363,16 +331,7 @@ object Utils {
      * @return The decoded string, or the original string if decoding fails.
      */
     fun decodeURIComponent(url: String): String {
-        return try {
-            // Decode strictly according to RFC 3986 / encodeURIComponent semantics.
-            // '+' is a literal plus and MUST NOT be interpreted as space.
-            // Inputs using '+' for spaces are non-conforming and rejected deliberately
-            // to avoid cross-language interoperability issues.
-            URLDecoder.decode(url.replace("+", "%2B"), Charsets.UTF_8.toString())
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to decode encodeURIComponent", e)
-            url
-        }
+        return TextCodec.decodeURIComponent(url)
     }
 
     /**
@@ -382,13 +341,7 @@ object Utils {
      * @return The "encodeURIComponent" encoded string, or the original string if encoding fails.
      */
     fun encodeURIComponent(url: String): String {
-        return try {
-            // Replace '+' with '%20' to conform to encodeURIComponent semantics.
-            URLEncoder.encode(url, Charsets.UTF_8.toString()).replace("+", "%20")
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to encode encodeURIComponent", e)
-            url
-        }
+        return TextCodec.encodeURIComponent(url)
     }
 
     /**
@@ -474,13 +427,7 @@ object Utils {
      * @return The formatted IPv6 address, or the original address if not valid.
      */
     fun getIpv6Address(address: String?): String {
-        if (address.isNullOrEmpty()) return ""
-
-        return if (isIpv6Address(address) && !address.contains('[') && !address.contains(']')) {
-            "[$address]"
-        } else {
-            address
-        }
+        return TextCodec.getIpv6Address(address)
     }
 
     /**
@@ -497,8 +444,7 @@ object Utils {
      * @return The URL string with illegal characters replaced.
      */
     fun fixIllegalUrl(str: String): String {
-        return str.replace(" ", "%20")
-            .replace("|", "%7C")
+        return TextCodec.fixIllegalUrl(str)
     }
 
     /**

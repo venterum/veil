@@ -318,7 +318,7 @@ object CoreServiceManager {
             MmkvManager.encodeServerConfig(guid, config)
         }
 
-        val result = CoreConfigManager.getV2rayConfig(service, guid)
+        val result = AndroidCoreEnvironment.configManager.getV2rayConfig(guid)
         LogUtil.d(AppConfig.TAG, result.content)
         if (!result.status) {
             error(result.errorMessage.ifBlank { "Failed to get V2Ray config" })
