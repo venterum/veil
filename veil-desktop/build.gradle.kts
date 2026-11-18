@@ -23,8 +23,18 @@ kotlin {
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
+    implementation(compose.materialIconsExtended)
     implementation("com.vntrum:veil-shared")
     testImplementation(kotlin("test"))
+}
+
+tasks.register<JavaExec>("screenshot") {
+    group = "verification"
+    description = "Render screens to build/screens for mockup comparison"
+    dependsOn(tasks.named("classes"))
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.vntrum.veil.desktop.ScreenshotKt")
+    workingDir = projectDir
 }
 
 compose.desktop {
