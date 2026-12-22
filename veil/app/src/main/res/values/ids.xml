@@ -20,12 +20,15 @@
     <item name="import_manually_hysteria2" type="id" />
     <item name="import_manually_olcrtc" type="id" />
     <item name="import_manually_openflux" type="id" />
+    <item name="import_manually_masque" type="id" />
+    <item name="import_manually_custom_outbound" type="id" />
     <item name="service_restart" type="id" />
     <item name="del_all_config" type="id" />
     <item name="del_duplicate_config" type="id" />
     <item name="del_invalid_config" type="id" />
     <item name="export_all" type="id" />
     <item name="real_ping_all" type="id" />
+    <item name="tcp_ping_all" type="id" />
     <item name="sort_by_test_results" type="id" />
     <item name="locate_selected_config" type="id" />
     <item name="sub_update" type="id" />

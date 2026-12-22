@@ -1,14 +1,20 @@
 package com.v2ray.ang.viewmodel
 
 import android.app.Application
+import android.webkit.URLUtil
+import com.v2ray.ang.R
+import com.v2ray.ang.dto.UrlContentRequest
 import com.v2ray.ang.dto.entities.RulesetItem
+import com.v2ray.ang.dto.entities.ensureUniqueIds
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.base.BaseViewModel
+import com.v2ray.ang.util.HttpUtil
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.UUID
+import kotlinx.coroutines.withContext
 
 class RoutingSettingsViewModel(application: Application) : BaseViewModel(application) {
     private val rulesets: MutableList<RulesetItem> = mutableListOf()
@@ -19,15 +25,8 @@ class RoutingSettingsViewModel(application: Application) : BaseViewModel(applica
     fun getAll(): List<RulesetItem> = rulesets.toList()
 
     fun reload() {
-        val loaded = MmkvManager.decodeRoutingRulesets()?.toMutableList() ?: mutableListOf()
-        var changed = false
-        loaded.forEach { item ->
-            if (item.id.isEmpty()) {
-                item.id = UUID.randomUUID().toString()
-                changed = true
-            }
-        }
-        if (changed) {
+        val loaded = MmkvManager.decodeRoutingRulesets() ?: mutableListOf()
+        if (loaded.ensureUniqueIds()) {
             MmkvManager.encodeRoutingRulesets(loaded)
         }
         rulesets.clear()
@@ -37,8 +36,11 @@ class RoutingSettingsViewModel(application: Application) : BaseViewModel(applica
 
     fun update(position: Int, item: RulesetItem) {
         if (position in rulesets.indices) {
+            if (!SettingsManager.saveRoutingRuleset(position, item)) {
+                toastError(R.string.toast_failure)
+                return
+            }
             rulesets[position] = item
-            SettingsManager.saveRoutingRuleset(position, item)
             _rulesetsFlow.value = rulesets.toList()
         }
     }
@@ -50,6 +52,47 @@ class RoutingSettingsViewModel(application: Application) : BaseViewModel(applica
             rulesets[fromPosition] = rulesets[toPosition]
             rulesets[toPosition] = temp
             _rulesetsFlow.value = rulesets.toList()
+        }
+    }
+
+    fun importRulesets(content: String?, onSuccess: () -> Unit = {}) {
+        launchLoading {
+            if (content.isNullOrBlank()) {
+                toastError(R.string.toast_failure)
+                return@launchLoading
+            }
+            val result = withContext(Dispatchers.IO) {
+                var realContent = content.trim()
+                if (URLUtil.isNetworkUrl(realContent)) {
+                    val fetched = HttpUtil.getUrlContent(
+                        UrlContentRequest(url = realContent, timeout = 10000)
+                    )
+                    if (fetched.isNullOrEmpty()) {
+                        val proxyUsername = SettingsManager.getSocksUsername()
+                        val proxyPassword = SettingsManager.getSocksPassword()
+                        val httpPort = SettingsManager.getHttpPort()
+                        realContent = HttpUtil.getUrlContent(
+                            UrlContentRequest(
+                                url = realContent,
+                                timeout = 10000,
+                                httpPort = httpPort,
+                                proxyUsername = proxyUsername,
+                                proxyPassword = proxyPassword
+                            )
+                        ).orEmpty()
+                    } else {
+                        realContent = fetched
+                    }
+                }
+                SettingsManager.resetRoutingRulesets(realContent)
+            }
+            if (result) {
+                reload()
+                onSuccess()
+                toastSuccess(R.string.toast_success)
+            } else {
+                toastError(R.string.toast_failure)
+            }
         }
     }
 }

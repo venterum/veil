@@ -80,6 +80,8 @@
     <string name="add_config_hysteria2" translatable="false">Hysteria2</string>
     <string name="add_config_olcrtc" translatable="false">olcRTC</string>
     <string name="add_config_openflux" translatable="false">OpenFlux</string>
+    <string name="add_config_masque" translatable="false">MASQUE</string>
+    <string name="add_config_custom_outbound">Custom outbound JSON</string>
     <string name="menu_item_save_config">Save config</string>
     <string name="menu_item_edit_config">Edit config</string>
     <string name="menu_item_del_config">Delete config</string>
@@ -118,6 +120,7 @@
     >Add [Hysteria2]</string>
     <string name="menu_item_import_config_manually_olcrtc">Add [olcRTC]</string>
     <string name="menu_item_import_config_manually_openflux">Add [OpenFlux]</string>
+    <string name="menu_item_import_config_manually_masque">Add [MASQUE]</string>
     <string name="del_config_comfirm">Confirm delete ?</string>
     <string
         name="del_invalid_config_comfirm"
@@ -128,6 +131,8 @@
     <string name="server_section_amneziawg">AmneziaWG</string>
     <string name="server_section_amneziawg_obfuscation">Obfuscation</string>
     <string name="server_section_hysteria2">Bandwidth &amp; Port Hopping</string>
+    <string name="server_section_masque">MASQUE</string>
+    <string name="server_section_masque_warp">WARP</string>
     <string name="server_section_olcrtc">Session</string>
     <string name="server_section_openflux">OpenFlux</string>
     <string name="server_section_security">Security</string>
@@ -147,6 +152,7 @@
     <string name="server_help_desc_wireguard">WireGuard is a fast, modern VPN tunnel with strong cryptography.</string>
     <string name="server_help_desc_amneziawg">AmneziaWG is a WireGuard fork with DPI-resistant obfuscation (junk packets, header ranges, custom signatures and padding).</string>
     <string name="server_help_desc_hysteria2">Hysteria2 is a high-performance QUIC-based proxy tuned for lossy networks.</string>
+    <string name="server_help_desc_masque">MASQUE is an HTTP/3 CONNECT-UDP tunnel, optionally wrapped in Cloudflare WARP.</string>
     <string name="server_help_desc_olcrtc">olcRTC is an encrypted TCP-over-WebRTC tunnel disguised as an ordinary video call.</string>
     <string name="server_help_desc_openflux">OpenFlux is a TCP tunnel with pluggable transports (Yandex Docs, Volga, Board, MAX, Cups.online, Mail.ru). The client runs a local SOCKS5 proxy; you must run an OpenFlux exit node on a VPS.</string>
     <string name="server_lab_address">address</string>
@@ -267,7 +273,23 @@
     <string name="toast_malformed_josn">Config malformed</string>
     <string name="server_lab_request_host6">Host(SNI)(Optional)</string>
     <string name="toast_action_not_allowed">Action not allowed</string>
+    <string name="server_obfs_type">Obfuscation</string>
     <string name="server_obfs_password">Obfs password</string>
+    <string name="server_lab_min_packet_size">Min packet size (optional, default 512)</string>
+    <string name="server_lab_max_packet_size">Max packet size (optional, default 1200)</string>
+    <string name="server_lab_packet_size_invalid">Invalid packet size range</string>
+    <string name="server_lab_request_host_masque">MASQUE host</string>
+    <string name="server_lab_path_masque">MASQUE path</string>
+    <string name="server_lab_headers">Headers JSON (optional)</string>
+    <string name="server_lab_masque_headers_invalid">Headers must be a JSON object with string values</string>
+    <string name="server_lab_masque_private_key">WARP PrivateKey</string>
+    <string name="server_lab_masque_public_key">WARP PublicKey</string>
+    <string name="server_lab_remote_dns">remoteDNS (optional, comma-separated IPv4/IPv6)</string>
+    <string name="server_lab_xdrive_service">xdrive service</string>
+    <string name="server_lab_xdrive_remote_folder">xdrive remote folder</string>
+    <string name="server_lab_xdrive_secrets">xdrive secrets, comma separated (Google Drive: ClientID,ClientSecret,RefreshToken)</string>
+    <string name="server_lab_xdrive_extra">xdrive Extra raw JSON, format: { XDriveObject }</string>
+    <string name="server_lab_xdrive_extra_invalid">xdrive Extra must be valid JSON</string>
     <string
         name="server_lab_port_hop"
     >Port Hopping(will override the port)</string>
@@ -517,6 +539,20 @@
         name="title_pref_remote_dns"
     >Remote DNS (udp/tcp/https/quic)(Optional)</string>
     <string name="summary_pref_remote_dns">DNS</string>
+    <string name="title_pref_dns_parallel_query">Enable parallel DNS queries</string>
+    <string name="summary_pref_dns_parallel_query">Send queries to all matching DNS servers concurrently</string>
+    <string name="title_pref_dns_serve_stale">Serve stale DNS responses</string>
+    <string name="summary_pref_dns_serve_stale">Return expired cached answers while refreshing in the background</string>
+    <string name="title_pref_dns_validate_region">Validate DNS region</string>
+    <string name="summary_pref_dns_validate_region">Route region geo domains through domestic DNS with geoip validation</string>
+    <string name="title_pref_hysteria_port_hopping_interval">Port hopping interval</string>
+    <string name="summary_pref_hysteria_port_hopping_interval">Default Hysteria2 port hopping interval in seconds when the profile has none</string>
+    <string name="title_observatory_settings">Observatory</string>
+    <string name="title_pref_observatory_least_ping_interval">Least-ping probe interval</string>
+    <string name="title_pref_observatory_least_load_interval">Least-load probe interval</string>
+    <string name="title_pref_observatory_least_load_method">Least-load probe method</string>
+    <string name="title_pref_observatory_least_load_sampling">Least-load sampling</string>
+    <string name="title_pref_observatory_least_load_timeout">Least-load probe timeout</string>
 
     <string name="title_pref_vpn_dns">VPN DNS (only IPv4/v6)</string>
     <string name="title_pref_olcrtc_dns">olcRTC DNS (ip:port)</string>
@@ -831,6 +867,7 @@
     >Invalid update interval. Minimum is 15 minutes.</string>
     <string name="title_sub_update">Update subscription</string>
     <string name="title_sub_ping">Ping subscription</string>
+    <string name="title_ping_all_server">Ping all configs</string>
     <string name="title_real_ping_all_server">Real delay config</string>
     <string name="title_user_asset_setting">Asset files</string>
     <string name="title_sort_by_test_results">Sorting by test results</string>
@@ -1096,4 +1133,11 @@
     <string name="title_expire">Expires: %1$s</string>
     <string name="title_support_url">Support</string>
     <string name="title_web_page_url">Website</string>
+    <string name="title_policy_group_test_outbounds">Exclude dead outbounds (observatory health check)</string>
+    <string name="title_policy_group_fallback_tag">Fallback outbound tag (optional)</string>
+    <string name="notification_channel_service">Veil background service</string>
+    <string name="notification_channel_service_live">Veil connection speed</string>
+    <string name="notification_channel_subscription_updates">Subscription updates</string>
+    <string name="notification_channel_connection_checks">Connection checks</string>
+    <string name="notification_channel_update_available">Update available</string>
 </resources>

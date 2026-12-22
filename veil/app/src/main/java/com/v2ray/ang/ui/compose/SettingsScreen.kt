@@ -237,6 +237,7 @@ fun SettingsScreen(onBackClick: () -> Unit) {
             item { CoreSettingsSection(state, query, generateCredentials, openTelegramProxy) }
             item { MuxSettingsSection(state, query) }
             item { FragmentSettingsSection(state, query) }
+            item { ObservatorySettingsSection(state, query) }
             item { AdvancedSettingsSection(state, query) }
             item { ModeSettingsSection(state, query, requestRoot) }
             item { Spacer(Modifier.height(16.dp)) }
@@ -622,6 +623,14 @@ private fun CoreSettingsSection(
     val sDomesticDns = stringResource(R.string.summary_pref_domestic_dns)
     val tDnsHosts = stringResource(R.string.title_pref_dns_hosts)
     val sDnsHosts = stringResource(R.string.summary_pref_dns_hosts)
+    val tDnsParallel = stringResource(R.string.title_pref_dns_parallel_query)
+    val sDnsParallel = stringResource(R.string.summary_pref_dns_parallel_query)
+    val tDnsServeStale = stringResource(R.string.title_pref_dns_serve_stale)
+    val sDnsServeStale = stringResource(R.string.summary_pref_dns_serve_stale)
+    val tDnsValidateRegion = stringResource(R.string.title_pref_dns_validate_region)
+    val sDnsValidateRegion = stringResource(R.string.summary_pref_dns_validate_region)
+    val tHopInterval = stringResource(R.string.title_pref_hysteria_port_hopping_interval)
+    val sHopInterval = stringResource(R.string.summary_pref_hysteria_port_hopping_interval)
     val tLogLevel = stringResource(R.string.title_core_loglevel)
     val tResolveMethod = stringResource(R.string.title_outbound_domain_resolve_method)
 
@@ -633,7 +642,9 @@ private fun CoreSettingsSection(
         show(tSocksPort) || show(tDynamicPort, sDynamicPort) || show(tSocksUser, sSocksUser) ||
         show(tSocksPass, sSocksPass) || show(tGenerate, sGenerate) || show(tTelegram, sTelegram) ||
         show(tUdp, sUdp) || show(tRemoteDns, sRemoteDns) || show(tDomesticDns, sDomesticDns) ||
-        show(tDnsHosts, sDnsHosts) || show(tLogLevel) || show(tResolveMethod)
+        show(tDnsHosts, sDnsHosts) || show(tDnsParallel, sDnsParallel) ||
+        show(tDnsServeStale, sDnsServeStale) || show(tDnsValidateRegion, sDnsValidateRegion) ||
+        show(tHopInterval, sHopInterval) || show(tLogLevel) || show(tResolveMethod)
     if (!sectionVisible) return
 
     val mode = state.string(AppConfig.PREF_MODE, VPN)
@@ -734,6 +745,24 @@ private fun CoreSettingsSection(
             TextRow(
                 state, AppConfig.PREF_DNS_HOSTS, tDnsHosts,
                 default = "", singleLine = false
+            )
+        }
+        if (show(tDnsParallel, sDnsParallel)) {
+            SettingsSwitchRow(state, AppConfig.PREF_DNS_PARALLEL_QUERY, tDnsParallel, sDnsParallel)
+        }
+        if (show(tDnsServeStale, sDnsServeStale)) {
+            SettingsSwitchRow(state, AppConfig.PREF_DNS_SERVE_STALE, tDnsServeStale, sDnsServeStale)
+        }
+        if (show(tDnsValidateRegion, sDnsValidateRegion)) {
+            SettingsSwitchRow(
+                state, AppConfig.PREF_DNS_VALIDATE_REGION, tDnsValidateRegion, sDnsValidateRegion,
+                default = true
+            )
+        }
+        if (show(tHopInterval, sHopInterval)) {
+            TextRow(
+                state, AppConfig.PREF_HYSTERIA_PORT_HOPPING_INTERVAL, tHopInterval,
+                default = "30", keyboardNumber = true
             )
         }
         if (show(tLogLevel)) {
@@ -855,6 +884,68 @@ private fun FragmentSettingsSection(state: SettingsState, query: String) {
                 ListRow(
                     state, AppConfig.PREF_FRAGMENT_PACKETS, tPackets,
                     packets, packets, default = "tlshello", enabled = enabled, drawCard = true
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ObservatorySettingsSection(state: SettingsState, query: String) {
+    val sectionTitle = stringResource(R.string.title_observatory_settings)
+    val tPingInterval = stringResource(R.string.title_pref_observatory_least_ping_interval)
+    val tLoadInterval = stringResource(R.string.title_pref_observatory_least_load_interval)
+    val tLoadMethod = stringResource(R.string.title_pref_observatory_least_load_method)
+    val tLoadSampling = stringResource(R.string.title_pref_observatory_least_load_sampling)
+    val tLoadTimeout = stringResource(R.string.title_pref_observatory_least_load_timeout)
+
+    fun show(title: String) = visible(query, title)
+    if (!(show(sectionTitle) || show(tPingInterval) || show(tLoadInterval) ||
+            show(tLoadMethod) || show(tLoadSampling) || show(tLoadTimeout))) return
+
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val isExpanded = expanded || query.isNotEmpty()
+
+    CollapsiblePreferenceGroupHeader(
+        title = sectionTitle,
+        expanded = isExpanded,
+        onExpandedChange = { expanded = it }
+    )
+    AnimatedVisibility(
+        visible = isExpanded,
+        enter = expandVertically(),
+        exit = shrinkVertically()
+    ) {
+        Column {
+            if (show(tPingInterval)) {
+                TextRow(
+                    state, AppConfig.PREF_OBSERVATORY_LEAST_PING_INTERVAL, tPingInterval,
+                    default = AppConfig.OBSERVATORY_LEAST_PING_INTERVAL, drawCard = true
+                )
+            }
+            if (show(tLoadInterval)) {
+                TextRow(
+                    state, AppConfig.PREF_OBSERVATORY_LEAST_LOAD_INTERVAL, tLoadInterval,
+                    default = AppConfig.OBSERVATORY_LEAST_LOAD_INTERVAL, drawCard = true
+                )
+            }
+            if (show(tLoadMethod)) {
+                TextRow(
+                    state, AppConfig.PREF_OBSERVATORY_LEAST_LOAD_METHOD, tLoadMethod,
+                    default = AppConfig.OBSERVATORY_LEAST_LOAD_METHOD, drawCard = true
+                )
+            }
+            if (show(tLoadSampling)) {
+                TextRow(
+                    state, AppConfig.PREF_OBSERVATORY_LEAST_LOAD_SAMPLING, tLoadSampling,
+                    default = AppConfig.OBSERVATORY_LEAST_LOAD_SAMPLING,
+                    keyboardNumber = true, drawCard = true
+                )
+            }
+            if (show(tLoadTimeout)) {
+                TextRow(
+                    state, AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT, tLoadTimeout,
+                    default = AppConfig.OBSERVATORY_LEAST_LOAD_TIMEOUT, drawCard = true
                 )
             }
         }

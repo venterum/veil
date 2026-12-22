@@ -5,11 +5,13 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.ConfigResult
 import com.v2ray.ang.dto.CoreConfigContext
 import com.v2ray.ang.dto.V2rayConfig
+import com.v2ray.ang.dto.entities.ProfileEntry
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.RulesetItem
 import com.v2ray.ang.enums.BalancerStrategyType
 import com.v2ray.ang.enums.CoreResolvedType
 import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.enums.NetworkType
 import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.util.HostResolver
 import com.v2ray.ang.util.JsonUtil
@@ -244,11 +246,11 @@ class CoreConfigManager(private val env: CoreEnvironment) {
         existingTags: MutableSet<String>,
         v2rayConfig: V2rayConfig,
     ) {
-        val profile = resolvedOutbound.resolvedProfiles.firstOrNull() ?: run {
-            SharedLog.w(AppConfig.TAG, "NORMAL resolved outbound '${resolvedOutbound.tag}' has empty resolvedProfiles, skipping")
+        val entry = resolvedOutbound.resolvedEntries.firstOrNull() ?: run {
+            SharedLog.w(AppConfig.TAG, "NORMAL resolved outbound '${resolvedOutbound.tag}' has empty resolvedEntries, skipping")
             return
         }
-        val outbound = convertProfile2Outbound(profile) ?: run {
+        val outbound = convertProfile2Outbound(entry) ?: run {
             SharedLog.w(AppConfig.TAG, "Could not convert NORMAL resolved outbound '${resolvedOutbound.tag}' profile to outbound, skipping")
             return
         }
@@ -270,7 +272,7 @@ class CoreConfigManager(private val env: CoreEnvironment) {
         existingTags: MutableSet<String>,
         v2rayConfig: V2rayConfig,
     ) {
-        val chainOutbounds = resolvedOutbound.resolvedProfiles
+        val chainOutbounds = resolvedOutbound.resolvedEntries
             .mapNotNull { convertProfile2Outbound(it) }
             .toMutableList()
         if (chainOutbounds.isEmpty()) {
@@ -330,8 +332,8 @@ class CoreConfigManager(private val env: CoreEnvironment) {
         policyGroupBalancerTags: MutableMap<String, String>,
         balancerStrategies: MutableList<BalancerStrategy>,
     ) {
-        val memberPairs = resolvedOutbound.resolvedProfiles.mapNotNull { profile ->
-            convertProfile2Outbound(profile)?.let { ob -> ob to profile }
+        val memberPairs = resolvedOutbound.resolvedEntries.mapNotNull { entry ->
+            convertProfile2Outbound(entry)?.let { ob -> ob to entry.profile }
         }
         if (memberPairs.isEmpty()) {
             SharedLog.w(AppConfig.TAG, "POLICYGROUP resolved outbound '${resolvedOutbound.tag}' has no valid member outbounds, skipping")
@@ -369,10 +371,13 @@ class CoreConfigManager(private val env: CoreEnvironment) {
         } else {
             "${AppConfig.TAG_BALANCER_PRE}-${resolvedOutbound.tag}"
         }
+        val strategyType = BalancerStrategyType.from(resolvedOutbound.entry.profile.policyGroupType)
+        val fallbackTag = resolvePolicyGroupFallbackTag(strategyType, resolvedOutbound.entry.profile, membersToAdd.first().tag)
         val strategy = buildBalancerStrategy(
-            policyGroupType = resolvedOutbound.profile.policyGroupType,
+            strategyType = strategyType,
             selector = listOf(memberTagPrefix),
             balancerTag = balancerTag,
+            fallbackTag = fallbackTag,
         )
         val existingBalancers = v2rayConfig.routing.balancers?.toMutableList() ?: mutableListOf()
         if (existingBalancers.none { it.tag == balancerTag }) {
@@ -382,6 +387,27 @@ class CoreConfigManager(private val env: CoreEnvironment) {
         balancerStrategies.add(strategy)
         policyGroupBalancerTags[resolvedOutbound.tag] = balancerTag
     }
+
+    internal fun resolvePolicyGroupFallbackTag(
+        strategyType: BalancerStrategyType,
+        profile: ProfileItem,
+        firstMemberTag: String,
+    ): String? {
+        if (strategyType.requiresObservatory || strategyType.requiresBurstObservatory) {
+            // Missing or failed probes must not let a matched rule use Xray's default outbound.
+            return firstMemberTag
+        }
+        return if (strategyType.supportsObservatory && profile.policyGroupTestOutbounds != false) {
+            profile.policyGroupFallbackTag
+                ?.takeIf { it.isNotEmpty() && it != AppConfig.TAG_PROXY }
+                // Xray excludes dead random/roundRobin candidates only when fallbackTag is set;
+                // without this default, an enabled empty field creates no observatory.
+                ?: firstMemberTag
+        } else null
+    }
+
+    internal fun shouldUseStandardObservatory(strategyType: BalancerStrategyType, fallbackTag: String?): Boolean =
+        strategyType.requiresObservatory || (strategyType.supportsObservatory && fallbackTag != null)
 
     /**
      * Trim runtime sections that are not needed for latency testing.
@@ -394,7 +420,10 @@ class CoreConfigManager(private val env: CoreEnvironment) {
         v2rayConfig.fakedns = null
         v2rayConfig.stats = null
         v2rayConfig.policy = null
-        v2rayConfig.outbounds.forEach { key -> key.mux = null }
+        // xdrive outbounds keep their mux: Xray-core refuses to load them without Mux.Cool.
+        v2rayConfig.outbounds
+            .filter { it.streamSettings?.network != NetworkType.XDRIVE.type }
+            .forEach { key -> key.mux = null }
     }
 
     /**
@@ -527,19 +556,18 @@ class CoreConfigManager(private val env: CoreEnvironment) {
         }
 
         if (env.settingsBool(AppConfig.PREF_FAKE_DNS_ENABLED) == true) {
-            val geositeCn = arrayListOf(AppConfig.GEOSITE_CN)
             val routingDomains = configContext.routingDomainRules
                 .asSequence()
                 .filter { it.outboundTag != AppConfig.TAG_BLOCKED }
                 .flatMap { it.domain.asSequence() }
                 .toList()
                 .distinct()
-            val finalDomain = geositeCn + routingDomains
+            // fakedns with all routing domains to make it always top priority
             v2rayConfig.dns?.servers?.add(
                 0,
                 V2rayConfig.DnsBean.ServersBean(
                     address = "fakedns",
-                    domains = finalDomain
+                    domains = routingDomains
                 )
             )
         }
@@ -585,7 +613,7 @@ class CoreConfigManager(private val env: CoreEnvironment) {
             || env.settingsBool(AppConfig.PREF_SPEED_TOOLBAR_ENABLED) == true
         if (!speedEnabled) {
             v2rayConfig.stats = null
-            v2rayConfig.policy = null
+            v2rayConfig.policy?.system = null
         }
     }
 
@@ -601,34 +629,42 @@ class CoreConfigManager(private val env: CoreEnvironment) {
         val remoteDns = env.remoteDnsServers()
         val domesticDns = env.domesticDnsServers()
 
-        remoteDns.forEach { servers.add(it) }
-
         val hosts = buildDnsHostsFromRoutingRules(configContext)
-        val cnDomesticDnsTags = buildDnsCnModeFromRoutingRules(configContext, servers, domesticDns)
-        val domesticDnsTags = buildDnsFromRoutingRules(
+        val validateRegion = env.settingsBool(AppConfig.PREF_DNS_VALIDATE_REGION, true)
+        buildDnsFromRoutingRules(
             configContext = configContext,
             servers = servers,
             remoteDns = remoteDns,
-            domesticDns = domesticDns
+            domesticDns = domesticDns,
+            excludeRegionDomains = validateRegion,
         )
-        domesticDnsTags.addAll(cnDomesticDnsTags)
+        buildDnsValidateRegionFromRoutingRules(
+            configContext = configContext,
+            servers = servers,
+            remoteDns = remoteDns,
+            domesticDns = domesticDns,
+            validateRegion = validateRegion
+        )
+
+        remoteDns.forEach { servers.add(it) }
 
         v2rayConfig.dns = V2rayConfig.DnsBean(
             servers = servers,
             hosts = hosts,
             tag = AppConfig.TAG_DNS,
-            enableParallelQuery = if ((domesticDns.size + remoteDns.size) > 2) true else null
+            disableFallbackIfMatch = true,
         )
+        v2rayConfig.dns?.serveStale = env.settingsBool(AppConfig.PREF_DNS_SERVE_STALE, false)
+        v2rayConfig.dns?.enableParallelQuery = env.settingsBool(AppConfig.PREF_DNS_PARALLEL_QUERY, false)
 
-        if (domesticDnsTags.isNotEmpty()) {
-            v2rayConfig.routing.rules.add(
-                V2rayConfig.RoutingBean.RulesBean(
-                    outboundTag = AppConfig.TAG_DIRECT,
-                    inboundTag = ArrayList(domesticDnsTags),
-                    domain = null
-                )
+        v2rayConfig.routing.rules.add(
+            0,
+            V2rayConfig.RoutingBean.RulesBean(
+                outboundTag = AppConfig.TAG_DIRECT,
+                inboundTag = arrayListOf(AppConfig.TAG_DOMESTIC_DNS),
+                domain = null
             )
-        }
+        )
 
         val dnsProxyBalancerTag = policyGroupBalancerTags[AppConfig.TAG_PROXY]
         if (dnsProxyBalancerTag != null) {
@@ -681,56 +717,63 @@ class CoreConfigManager(private val env: CoreEnvironment) {
         val userHosts = env.settingsString(AppConfig.PREF_DNS_HOSTS)
         if (userHosts.isNotNullEmpty()) {
             val userHostsMap = userHosts?.split(",").orEmpty()
-                .filter { it.isNotEmpty() }
-                .filter { it.contains(":") }
-                .associate { it.split(":").let { (k, v) -> k to v } }
+                .filter { it.isNotBlank() && it.contains(":") }
+                .associate {
+                    // Split only at the first colon so IPv6 values stay intact.
+                    val parts = it.split(":", limit = 2)
+                    parts[0].trim() to parts[1].trim()
+                }
             hosts.putAll(userHostsMap)
         }
 
         return hosts
     }
 
-    private fun buildDnsCnModeFromRoutingRules(configContext: CoreConfigContext, servers: ArrayList<Any>, domesticDns: List<String>): List<String> {
-        val cnRegionFilter = { domain: String ->
-            domain.startsWith("geosite:") && (domain.endsWith("-cn") || domain.endsWith("@cn"))
-                    || domain == AppConfig.GEOSITE_CN
+    private fun buildDnsValidateRegionFromRoutingRules(
+        configContext: CoreConfigContext,
+        servers: ArrayList<Any>,
+        remoteDns: List<String>,
+        domesticDns: List<String>,
+        validateRegion: Boolean,
+    ) {
+        if (!validateRegion || configContext.routingRegion.isNullOrBlank()) {
+            return
         }
-        val isCnRoutingMode = configContext.routingDomainRules
+
+        val region = configContext.routingRegion
+        val regionFilter = buildRegionFilter(configContext)
+
+        val geoipRegion = arrayListOf("geoip:${region}")
+        val regionDomains = configContext.routingDomainRules
             .asSequence()
             .filter { it.outboundTag == AppConfig.TAG_DIRECT }
             .flatMap { it.domain.asSequence() }
-            .any { it == AppConfig.GEOSITE_CN }
-
-        if (!isCnRoutingMode) {
-            return emptyList()
-        }
-
-        val geoipCn = arrayListOf(AppConfig.GEOIP_CN)
-        val cnDomains = configContext.routingDomainRules
-            .asSequence()
-            .filter { it.outboundTag == AppConfig.TAG_DIRECT }
-            .flatMap { it.domain.asSequence() }
-            .filter { cnRegionFilter(it) }
+            .filter { regionFilter(it) }
             .toList()
-        if (cnDomains.isEmpty()) {
-            return emptyList()
+        if (regionDomains.isEmpty()) {
+            return
         }
 
-        val cnDomesticDnsTags = mutableListOf<String>()
-        domesticDns.forEachIndexed { index, address ->
-            val cnDomesticDnsTag = "${AppConfig.TAG_DOMESTIC_DNS}_cn_expect_${index}"
+        domesticDns.forEach { address ->
             servers.add(
                 V2rayConfig.DnsBean.ServersBean(
                     address = address,
-                    domains = cnDomains,
-                    expectIPs = geoipCn,
+                    domains = regionDomains,
+                    expectIPs = geoipRegion,
                     skipFallback = true,
-                    tag = cnDomesticDnsTag
+                    tag = AppConfig.TAG_DOMESTIC_DNS
                 )
             )
-            cnDomesticDnsTags.add(cnDomesticDnsTag)
         }
-        return cnDomesticDnsTags
+        remoteDns.forEach { address ->
+            servers.add(
+                V2rayConfig.DnsBean.ServersBean(
+                    address = address,
+                    domains = regionDomains,
+                    skipFallback = true,
+                )
+            )
+        }
     }
 
     private fun buildDnsFromRoutingRules(
@@ -738,42 +781,61 @@ class CoreConfigManager(private val env: CoreEnvironment) {
         servers: ArrayList<Any>,
         remoteDns: List<String>,
         domesticDns: List<String>,
-    ): MutableList<String> {
-        val domesticDnsTags = mutableListOf<String>()
-        configContext.routingDomainRules.forEachIndexed { ruleIndex, rule ->
+        excludeRegionDomains: Boolean,
+    ) {
+        val regionFilter = if (excludeRegionDomains) buildRegionFilter(configContext) else { _: String -> false }
+
+        configContext.routingDomainRules.forEach { rule ->
             when (rule.outboundTag) {
                 AppConfig.TAG_DIRECT -> {
+                    val domains = rule.domain.filterNot { regionFilter(it) }
+                    if (domains.isEmpty()) return@forEach
                     domesticDns.forEachIndexed { dnsIndex, address ->
-                        val tag = "${AppConfig.TAG_DOMESTIC_DNS}_${ruleIndex}_$dnsIndex"
+                        servers.add(
+                            V2rayConfig.DnsBean.ServersBean(
+                                address = address,
+                                domains = domains,
+                                skipFallback = true,
+                                finalQuery = if (dnsIndex == domesticDns.lastIndex) true else null,
+                                tag = AppConfig.TAG_DOMESTIC_DNS
+                            )
+                        )
+                    }
+                }
+
+                AppConfig.TAG_BLOCKED -> Unit
+                else -> {
+                    remoteDns.forEachIndexed { index, address ->
                         servers.add(
                             V2rayConfig.DnsBean.ServersBean(
                                 address = address,
                                 domains = rule.domain,
-                                skipFallback = true,
-                                tag = tag
+                                finalQuery = if (index == remoteDns.lastIndex) true else null
                             )
                         )
-                        domesticDnsTags.add(tag)
                     }
-                }
-                AppConfig.TAG_BLOCKED -> Unit
-                else -> {
-                    servers.add(
-                        V2rayConfig.DnsBean.ServersBean(
-                            address = remoteDns.first(),
-                            domains = rule.domain,
-                        )
-                    )
                 }
             }
         }
-        return domesticDnsTags
+    }
+
+    private fun buildRegionFilter(configContext: CoreConfigContext): (String) -> Boolean {
+        val region = configContext.routingRegion
+        return if (region.isNullOrBlank()) { _: String ->
+            false
+        } else { domain: String ->
+            domain.startsWith("geosite:")
+                    && (domain.endsWith("-${region}") || domain.endsWith("@${region}"))
+                    || domain == "geosite:${region}"
+        }
     }
 
     private fun configureRootModeDns(v2rayConfig: V2rayConfig) {
         if (!env.isRootMode()) return
 
-        if (v2rayConfig.routing.rules.none { it.outboundTag == "dns-out" && it.port == "53" }) {
+        if (v2rayConfig.routing.rules.none {
+                it.outboundTag == "dns-out" && it.port == "53" && it.inboundTag?.contains("socks") == true
+            }) {
             v2rayConfig.routing.rules.add(
                 0,
                 V2rayConfig.RoutingBean.RulesBean(
@@ -852,10 +914,16 @@ class CoreConfigManager(private val env: CoreEnvironment) {
     }
 
     /**
-     * Convert one profile object into one outbound object.
+     * Convert one profile entry into one outbound object.
      */
-    private fun convertProfile2Outbound(profileItem: ProfileItem): V2rayConfig.OutboundBean? {
-        return outboundBuilder.convert(profileItem)
+    private fun convertProfile2Outbound(entry: ProfileEntry): V2rayConfig.OutboundBean? {
+        if (entry.profile.configType == EConfigType.CUSTOM_OUTBOUND) {
+            env.serverConfigRaw(entry.guid)?.let {
+                return JsonUtil.fromJsonSafe(it, V2rayConfig.OutboundBean::class.java)
+            }
+            return null
+        }
+        return outboundBuilder.convert(entry.profile)
     }
 
     //endregion
@@ -927,7 +995,14 @@ class CoreConfigManager(private val env: CoreEnvironment) {
             return
         }
 
+        val packages = item.process.orEmpty()
         val rule = JsonUtil.fromJson(JsonUtil.toJson(item), V2rayConfig.RoutingBean.RulesBean::class.java) ?: return
+        // Dropping only the process condition would apply the remaining conditions to every app.
+        if (packages.isNotEmpty()) {
+            val uids = if (env.canUseProcessRouting()) env.packageNamesToUids(packages) else emptyList()
+            if (uids.isEmpty()) return
+            rule.process = uids
+        }
 
         // Replace specific geoip rules with ext versions
         rule.ip?.let { ipList ->
@@ -940,18 +1015,6 @@ class CoreConfigManager(private val env: CoreEnvironment) {
                 }
             }
             rule.ip = updatedIpList
-        }
-
-        if (env.canUseProcessRouting()) {
-            // Convert process package names to UIDs
-            rule.process?.let { processList ->
-                if (processList.isNotEmpty()) {
-                    val uids = env.packageNamesToUids(processList)
-                    rule.process = uids.ifEmpty { null }
-                }
-            }
-        } else {
-            rule.process = null
         }
 
         val outboundTag = rule.outboundTag
@@ -980,22 +1043,40 @@ class CoreConfigManager(private val env: CoreEnvironment) {
      * Build balancer and probe settings from one policy-group strategy value.
      */
     private fun buildBalancerStrategy(
-        policyGroupType: String?,
+        strategyType: BalancerStrategyType,
         selector: List<String>,
         balancerTag: String = AppConfig.TAG_BALANCER,
+        fallbackTag: String? = null,
     ): BalancerStrategy {
         val probeUrl = env.settingsString(AppConfig.PREF_DELAY_TEST_URL) ?: AppConfig.DELAY_TEST_URL
-        val strategyType = BalancerStrategyType.from(policyGroupType)
+        val leastPingInterval = decodeObservatoryDuration(
+            AppConfig.PREF_OBSERVATORY_LEAST_PING_INTERVAL,
+            AppConfig.OBSERVATORY_LEAST_PING_INTERVAL
+        )
+        val leastLoadInterval = decodeObservatoryDuration(
+            AppConfig.PREF_OBSERVATORY_LEAST_LOAD_INTERVAL,
+            AppConfig.OBSERVATORY_LEAST_LOAD_INTERVAL
+        )
+        val leastLoadMethod = env.settingsString(
+            AppConfig.PREF_OBSERVATORY_LEAST_LOAD_METHOD,
+            AppConfig.OBSERVATORY_LEAST_LOAD_METHOD
+        )
+        val leastLoadSampling = decodeObservatorySampling()
+        val leastLoadTimeout = decodeObservatoryDuration(
+            AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT,
+            AppConfig.OBSERVATORY_LEAST_LOAD_TIMEOUT
+        )
         val balancer = V2rayConfig.RoutingBean.BalancerBean(
             tag = balancerTag,
             selector = selector,
+            fallbackTag = fallbackTag,
             strategy = V2rayConfig.RoutingBean.StrategyObject(type = strategyType.policyGroupType)
         )
-        val observatory = if (strategyType.requiresObservatory) {
+        val observatory = if (shouldUseStandardObservatory(strategyType, fallbackTag)) {
             V2rayConfig.ObservatoryObject(
                 subjectSelector = selector,
                 probeUrl = probeUrl,
-                probeInterval = "3m",
+                probeInterval = leastPingInterval,
                 enableConcurrency = true
             )
         } else null
@@ -1004,13 +1085,31 @@ class CoreConfigManager(private val env: CoreEnvironment) {
                 subjectSelector = selector,
                 pingConfig = V2rayConfig.BurstObservatoryObject.PingConfigObject(
                     destination = probeUrl,
-                    interval = "5m",
-                    sampling = 2,
-                    timeout = "30s"
+                    httpMethod = leastLoadMethod,
+                    interval = leastLoadInterval,
+                    sampling = leastLoadSampling,
+                    timeout = leastLoadTimeout
                 )
             )
         } else null
         return BalancerStrategy(balancer, observatory, burstObservatory)
+    }
+
+    private fun decodeObservatoryDuration(key: String, default: String): String {
+        val value = env.settingsString(key)?.trim()
+        return if (!value.isNullOrEmpty() && AppConfig.OBSERVATORY_DURATION_PATTERN.matches(value)) {
+            value
+        } else {
+            default
+        }
+    }
+
+    private fun decodeObservatorySampling(): Int {
+        return env.settingsString(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_SAMPLING)
+            ?.trim()
+            ?.toIntOrNull()
+            ?.takeIf { it > 0 }
+            ?: AppConfig.OBSERVATORY_LEAST_LOAD_SAMPLING.toInt()
     }
 
     /**

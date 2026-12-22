@@ -51,6 +51,8 @@ class ServerGroupActivity : BaseActivity() {
     private fun bindingServer(config: ProfileItem): Boolean {
         binding.etRemarks.text = Utils.getEditable(config.remarks)
         binding.etPolicyGroupFilter.text = Utils.getEditable(config.policyGroupFilter)
+        binding.etPolicyGroupFallbackTag.text = Utils.getEditable(config.policyGroupFallbackTag)
+        binding.switchPolicyGroupTestOutbounds.isChecked = config.policyGroupTestOutbounds != false
 
         val type = config.policyGroupType?.toInt() ?: 0
         binding.spPolicyGroupType.setText(resources.getStringArray(R.array.policy_group_type)[type], false)
@@ -64,6 +66,8 @@ class ServerGroupActivity : BaseActivity() {
     private fun clearServer(): Boolean {
         binding.etRemarks.text = null
         binding.etPolicyGroupFilter.text = null
+        binding.etPolicyGroupFallbackTag.text = null
+        binding.switchPolicyGroupTestOutbounds.isChecked = true
 
         if (subscriptionId.isNotNullEmpty()) {
             val pos = subIds.indexOf(subscriptionId).let { if (it >= 0) it else 0 }
@@ -81,6 +85,8 @@ class ServerGroupActivity : BaseActivity() {
         val config = MmkvManager.decodeServerConfig(editGuid) ?: ProfileItem.create(EConfigType.POLICYGROUP)
         config.remarks = binding.etRemarks.text.toString().trim()
         config.policyGroupFilter = binding.etPolicyGroupFilter.text.toString().trim()
+        config.policyGroupTestOutbounds = binding.switchPolicyGroupTestOutbounds.isChecked
+        config.policyGroupFallbackTag = binding.etPolicyGroupFallbackTag.text.toString().trim().ifEmpty { null }
 
         val policyTypes = resources.getStringArray(R.array.policy_group_type)
         val typeIndex = policyTypes.indexOf(binding.spPolicyGroupType.text.toString()).coerceAtLeast(0)

@@ -5,10 +5,12 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.RulesetItem
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.enums.NetworkType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CoreOutboundBuilderTest {
@@ -92,6 +94,127 @@ class CoreOutboundBuilderTest {
         val outbound = assertNotNull(CoreOutboundBuilder(env).convert(vmessProfile().apply { server = "localhost" }))
 
         assertEquals("127.0.0.1", outbound.settings?.vnext?.first()?.address)
+    }
+
+    @Test
+    fun hysteria2GeckoAndUdpHopUseFinalMask() {
+        val profile = ProfileItem.create(EConfigType.HYSTERIA2).apply {
+            server = "hy.example.com"
+            serverPort = "443"
+            password = "secret"
+            security = AppConfig.TLS
+            obfs = "gecko"
+            obfsPassword = "pw"
+            portHopping = "443,8443"
+        }
+        val env = FakeEnvironment(strings = mapOf(AppConfig.PREF_HYSTERIA_PORT_HOPPING_INTERVAL to "45"))
+        val outbound = assertNotNull(CoreOutboundBuilder(env).convert(profile))
+        val mask = outbound.streamSettings?.finalmask as com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.FinalMaskBean
+        val udp = mask.udp.orEmpty()
+        assertEquals(2, udp.size)
+        assertEquals("salamander", udp[0].type)
+        assertEquals("pw", udp[0].settings?.password)
+        assertEquals("512-1200", udp[0].settings?.packetSize)
+        assertEquals("udphop", udp[1].type)
+        assertEquals("intervallocal,intervalremote", udp[1].settings?.mode)
+        assertEquals("45", udp[1].settings?.interval)
+        assertEquals("443,8443", udp[1].settings?.remotePorts)
+    }
+
+    @Test
+    fun hysteria2ObfsNoneSkipsSalamander() {
+        val profile = ProfileItem.create(EConfigType.HYSTERIA2).apply {
+            server = "hy.example.com"
+            serverPort = "443"
+            password = "secret"
+            security = AppConfig.TLS
+            obfs = "none"
+            obfsPassword = "pw"
+        }
+        val outbound = assertNotNull(CoreOutboundBuilder(FakeEnvironment()).convert(profile))
+        val mask = outbound.streamSettings?.finalmask as com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean.FinalMaskBean
+        assertTrue(mask.udp.isNullOrEmpty())
+    }
+
+    @Test
+    fun wireguardEmitsRemoteDnsAndFinalMask() {
+        val profile = ProfileItem.create(EConfigType.WIREGUARD).apply {
+            server = "wg.example.com"
+            serverPort = "51820"
+            secretKey = "sk"
+            publicKey = "pk"
+            localAddress = "10.0.0.2/32"
+            dns = "1.1.1.1,2606:4700:4700::1111"
+            finalMask = """{"udp":[{"type":"noise"}]}"""
+        }
+        val outbound = assertNotNull(CoreOutboundBuilder(FakeEnvironment()).convert(profile))
+        assertEquals(listOf("1.1.1.1"), outbound.settings?.remoteDNS)
+        assertEquals(null, outbound.streamSettings?.network)
+        assertNotNull(outbound.streamSettings?.finalmask)
+    }
+
+    @Test
+    fun wireguardBlankDnsSplitsDefaultAddresses() {
+        val profile = ProfileItem.create(EConfigType.WIREGUARD).apply {
+            server = "wg.example.com"
+            serverPort = "51820"
+            secretKey = "sk"
+            publicKey = "pk"
+            localAddress = "10.0.0.2/32"
+        }
+        val outbound = assertNotNull(CoreOutboundBuilder(FakeEnvironment()).convert(profile))
+        assertEquals(listOf("1.1.1.1", "1.0.0.1"), outbound.settings?.remoteDNS)
+    }
+
+    @Test
+    fun xdriveVlessForcesMuxDropsFlowAndBuildsSettings() {
+        val profile = ProfileItem.create(EConfigType.VLESS).apply {
+            server = "example.com"
+            serverPort = "443"
+            password = "uuid"
+            network = NetworkType.XDRIVE.type
+            flow = "xtls-rprx-vision"
+            xdriveService = "google-drive"
+            xdriveSecrets = "cid,secret,token"
+            path = "/folder"
+        }
+        val env = FakeEnvironment(bools = mapOf(AppConfig.PREF_MUX_ENABLED to false))
+        val outbound = assertNotNull(CoreOutboundBuilder(env).convert(profile))
+        assertEquals("xdrive", outbound.streamSettings?.network)
+        assertTrue(outbound.mux?.enabled == true)
+        assertNull(outbound.settings?.vnext?.first()?.users?.first()?.flow)
+        val xd = assertNotNull(outbound.streamSettings?.xdriveSettings)
+        assertEquals("google-drive", xd.service)
+        assertEquals("/folder", xd.remoteFolder)
+        assertEquals(listOf("cid", "secret", "token"), xd.secrets)
+    }
+
+    @Test
+    fun masqueBuildsWarpAndTlsSettings() {
+        val profile = ProfileItem.create(EConfigType.MASQUE).apply {
+            server = "example.com"
+            serverPort = "443"
+            secretKey = "private"
+            publicKey = "public"
+            host = "h.example.com"
+            path = "/.connect"
+            dns = "1.1.1.1"
+            headers = """{"x-a":"b"}"""
+        }
+        val outbound = assertNotNull(CoreOutboundBuilder(FakeEnvironment()).convert(profile))
+        assertEquals("masque", outbound.protocol)
+        assertEquals("masque", outbound.streamSettings?.network)
+        assertEquals("tls", outbound.streamSettings?.security)
+        assertEquals("example.com", outbound.settings?.address)
+        assertEquals(443, outbound.settings?.port)
+        assertEquals(listOf("1.1.1.1"), outbound.settings?.remoteDNS)
+        val ms = assertNotNull(outbound.streamSettings?.masqueSettings)
+        assertEquals("h.example.com", ms.host)
+        assertEquals("/.connect", ms.path)
+        assertEquals("private", ms.warp?.privateKey)
+        assertEquals("public", ms.warp?.publicKey)
+        assertEquals(mapOf("x-a" to "b"), ms.headers)
+        assertEquals(listOf("h3"), outbound.streamSettings?.tlsSettings?.alpn)
     }
 
     @Test

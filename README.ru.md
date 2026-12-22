@@ -51,7 +51,7 @@
 
 ## Возможности
 
-- **Протоколы** — VMess, VLESS, Shadowsocks, Trojan, SOCKS, HTTP, WireGuard и Hysteria2, а также три туннельных типа профилей: AmneziaWG, olcRTC и OpenFlux.
+- **Протоколы** — VMess, VLESS (с транспортом xdrive), MASQUE/WARP, Shadowsocks, Trojan, SOCKS, HTTP, WireGuard и Hysteria2 (Salamander/Gecko), а также три туннельных типа профилей: AmneziaWG, olcRTC и OpenFlux.
 - **AmneziaWG** — обфускация AWG 1.5–3.x, импорт из `.conf` / `amneziawg://` / `vpn://` и нативное устройство `amneziawg-go` поверх netstack gVisor (пока только как основной профиль).
 - **olcRTC** — carriers Jitsi / Telemost / WbStream; транспорты DataChannel / VP8 / SEI.
 - **OpenFlux** — транспорты Yandex Docs / Volga / Board / MAX / Cups.online / Mail.ru / Avito через upstream-мост OpenFlux mobile; нужен собственный exit node.
@@ -60,7 +60,7 @@
 - **Маршрутизация** — готовые пресеты (обход RU / CN / IR), блокировка рекламы и трекеров, прокси на приложение, свои правила, загрузка GeoIP / Geosite.
 - **Подписки** — импорт по URL с кастомными HTTP-заголовками и HWID, отдельные обновление и пинг для каждой подписки.
 - **Импорт и экспорт** — QR-коды, буфер обмена, файлы, share-ссылки, `v2rayng://install-sub`, резервные копии.
-- **Интерфейс** — Material 3 Expressive, AMOLED-тема, девять языков, виджет на главный экран. Без аналитики и телеметрии.
+- **Интерфейс** — Material 3 Expressive, AMOLED-тема, тринадцать языков, виджет на главный экран. Без аналитики и телеметрии.
 
 ## Установка
 

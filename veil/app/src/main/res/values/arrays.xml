@@ -29,6 +29,14 @@
         <item>xhttp</item>
         <item>h2</item>
         <item>grpc</item>
+        <item>xdrive</item>
+    </string-array>
+
+    <string-array name="xdrive_service" translatable="false">
+        <item>google-drive</item>
+        <item>s3</item>
+        <item>template</item>
+        <item>local</item>
     </string-array>
 
     <string-array name="header_type_tcp" translatable="false">
@@ -150,6 +158,10 @@
         <item>عربي</item>
         <item>বাংলা</item>
         <item>لۊری بختیاری</item>
+        <item>Azərbaycanca</item>
+        <item>Português (Brasil)</item>
+        <item>Português (Portugal)</item>
+        <item>پښتو</item>
     </string-array>
 
 
@@ -164,6 +176,10 @@
         <item>ar</item>
         <item>bn</item>
         <item>bqi-rIR</item>
+        <item>az</item>
+        <item>pt-rBR</item>
+        <item>pt-rPT</item>
+        <item>ps</item>
     </string-array>
 
     <string-array name="mux_xudp_quic_value" translatable="false">

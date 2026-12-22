@@ -1,7 +1,6 @@
 package com.v2ray.ang.ui
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.camera.compose.CameraXViewfinder
 import androidx.camera.core.Camera
@@ -120,10 +119,7 @@ class ScannerActivity : HelperBaseComponentActivity() {
         launchFileChooser("image/*") { uri ->
             if (uri == null) return@launchFileChooser
             try {
-                val inputStream = contentResolver.openInputStream(uri)
-                val bitmap = BitmapFactory.decodeStream(inputStream)
-                inputStream?.close()
-                val text = QRCodeDecoder.syncDecodeQRCode(bitmap)
+                val text = QRCodeDecoder.syncDecodeQRCode(contentResolver, uri)
                 if (text.isNullOrEmpty()) {
                     toast(R.string.toast_decoding_failed)
                 } else {

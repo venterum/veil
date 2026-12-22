@@ -13,16 +13,20 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.enums.NetworkType
 import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.fmt.AmneziaVpnKeyParser
 import com.v2ray.ang.fmt.AmneziaWgFmt
 import com.v2ray.ang.fmt.CustomFmt
+import com.v2ray.ang.fmt.CustomOutboundFmt
 import com.v2ray.ang.fmt.Hysteria2Fmt
+import com.v2ray.ang.fmt.MasqueFmt
 import com.v2ray.ang.fmt.OlcrtcFmt
 import com.v2ray.ang.fmt.OpenFluxFmt
 import com.v2ray.ang.fmt.ShadowsocksFmt
 import com.v2ray.ang.fmt.SocksFmt
 import com.v2ray.ang.fmt.TrojanFmt
+import com.v2ray.ang.fmt.V2rayNFmt
 import com.v2ray.ang.fmt.VlessFmt
 import com.v2ray.ang.fmt.VmessFmt
 import com.v2ray.ang.fmt.WgConfParser
@@ -51,7 +55,8 @@ object AngConfigManager {
             EConfigType.HYSTERIA2.protocolScheme to Hysteria2Fmt::parse,
             AppConfig.HY2 to Hysteria2Fmt::parse,
             EConfigType.OLCRTC.protocolScheme to OlcrtcFmt::parse,
-            EConfigType.OPENFLUX.protocolScheme to OpenFluxFmt::parse
+            EConfigType.OPENFLUX.protocolScheme to OpenFluxFmt::parse,
+            EConfigType.MASQUE.protocolScheme to MasqueFmt::parse
         )
     }
 
@@ -158,8 +163,10 @@ object AngConfigManager {
     private fun shareConfig(guid: String): String {
         try {
             val config = MmkvManager.decodeServerConfig(guid) ?: return ""
+            if (config.configType == EConfigType.CUSTOM_OUTBOUND) return ""
+            if (config.configType == EConfigType.VLESS && config.network == NetworkType.XDRIVE.type) return ""
 
-            return config.configType.protocolScheme + when (config.configType) {
+            val uri = when (config.configType) {
                 EConfigType.VMESS -> VmessFmt.toUri(config)
                 EConfigType.SHADOWSOCKS -> ShadowsocksFmt.toUri(config)
                 EConfigType.SOCKS -> SocksFmt.toUri(config)
@@ -170,8 +177,10 @@ object AngConfigManager {
                 EConfigType.HYSTERIA2 -> Hysteria2Fmt.toUri(config)
                 EConfigType.OLCRTC -> OlcrtcFmt.toUri(config)
                 EConfigType.OPENFLUX -> OpenFluxFmt.toUri(config)
-                else -> {}
+                EConfigType.MASQUE -> MasqueFmt.toUri(config)
+                else -> return ""
             }
+            return config.configType.protocolScheme + uri
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to share config for GUID: $guid", e)
             return ""
@@ -230,9 +239,14 @@ object AngConfigManager {
         val subscriptionUrls = mutableListOf<String>()
 
         fun analyze(text: String) {
+            val v2raynLines = mutableListOf<String>()
             text.lines().distinct().forEach { line ->
                 val trimmed = line.trim()
                 if (trimmed.isEmpty()) return@forEach
+                if (trimmed.startsWith(AppConfig.V2RAYNFMTS, ignoreCase = true)) {
+                    v2raynLines.add(trimmed)
+                    return@forEach
+                }
                 val config = parseConfig(trimmed, "", null)
                 if (config != null) {
                     configCount++
@@ -241,6 +255,10 @@ object AngConfigManager {
                     subscriptionCount++
                     subscriptionUrls.add(trimmed)
                 }
+            }
+            V2rayNFmt.parse(v2raynLines, "").forEach { config ->
+                configCount++
+                configLabels.add(config.remarks.ifBlank { config.description.orEmpty() })
             }
         }
 
@@ -262,8 +280,9 @@ object AngConfigManager {
             val isCustom = trimmed.contains("inbounds") &&
                     trimmed.contains("outbounds") &&
                     trimmed.contains("routing")
+            val isCustomOutbound = !trimmed.contains("outbounds") && trimmed.contains("protocol")
             val isWgConf = trimmed.startsWith("[Interface]") && trimmed.contains("[Peer]")
-            if (isCustom || isWgConf) {
+            if (isCustom || isCustomOutbound || isWgConf) {
                 configCount = 1
             }
         }
@@ -322,16 +341,31 @@ object AngConfigManager {
             val subItem = MmkvManager.decodeSubscription(subid)
 
             // Parse all configs first (no I/O during parsing)
-            val configs = mutableListOf<ProfileItem>()
+            val configs = mutableListOf<ParsedProfile>()
+            val v2raynLines = mutableListOf<String>()
             servers.lines()
                 .distinct()
                 .reversed()
                 .forEach {
-                    val config = parseConfig(it, subid, subItem)
-                    if (config != null) {
-                        configs.add(config)
+                    if (it.startsWith(AppConfig.V2RAYNFMTS, ignoreCase = true)) {
+                        v2raynLines.add(it)
+                    } else {
+                        val config = parseConfig(it, subid, subItem)
+                        if (config != null) {
+                            configs.add(ParsedProfile(config))
+                        }
                     }
                 }
+
+            if (v2raynLines.isNotEmpty()) {
+                V2rayNFmt.parse(v2raynLines, subid).forEach { config ->
+                    config.subscriptionId = subid
+                    if (config.description.isNullOrBlank()) {
+                        config.description = generateDescription(config)
+                    }
+                    configs.add(ParsedProfile(config))
+                }
+            }
 
             // Batch save all parsed configs (only one serverList read/write)
             if (configs.isNotEmpty()) {
@@ -358,16 +392,21 @@ object AngConfigManager {
      * @param subid The subscription ID.
      * @return Map of generated keys to their corresponding ProfileItem.
      */
-    private fun batchSaveConfigs(configs: List<ProfileItem>, subid: String): Map<String, ProfileItem> {
+    private data class ParsedProfile(
+        val profile: ProfileItem,
+        val rawConfig: String? = null,
+    )
+
+    private fun batchSaveConfigs(configs: List<ParsedProfile>, subid: String): Map<String, ProfileItem> {
         val keyToProfile = mutableMapOf<String, ProfileItem>()
 
-        // Read serverList once
         val serverList = MmkvManager.decodeServerList(subid)
 
-        configs.forEach { config ->
+        configs.forEach { parsed ->
+            val config = parsed.profile
             val key = Utils.getUuid()
-            // Save profile directly without updating serverList
             MmkvManager.encodeProfileDirect(key, JsonUtil.toJson(config))
+            parsed.rawConfig?.let { MmkvManager.encodeServerRaw(key, it) }
 
             if (!serverList.contains(key)) {
                 serverList.add(0, key)
@@ -484,22 +523,18 @@ object AngConfigManager {
                     if (!append) {
                         MmkvManager.removeServerViaSubid(subid)
                     }
-                    var count = 0
-                    val keyToProfile = mutableMapOf<String, ProfileItem>()
-                    for (srv in serverList.reversed()) {
-                        val config = CustomFmt.parse(JsonUtil.toJson(srv)) ?: continue
+                    val parsed = serverList.reversed().mapNotNull { srv ->
+                        val config = CustomFmt.parse(JsonUtil.toJson(srv)) ?: return@mapNotNull null
                         config.subscriptionId = subid
                         config.description = generateDescription(config)
-                        val key = MmkvManager.encodeServerConfig("", config)
-                        MmkvManager.encodeServerRaw(key, JsonUtil.toJsonPretty(srv) ?: "")
-                        keyToProfile[key] = config
-                        count += 1
+                        ParsedProfile(config, JsonUtil.toJsonPretty(srv) ?: "")
                     }
-                    if (count > 0) {
+                    if (parsed.isNotEmpty()) {
+                        val keyToProfile = batchSaveConfigs(parsed, subid)
                         val matchKey = findMatchedProfileKey(keyToProfile, removedSelected)
                         matchKey?.let { MmkvManager.setSelectServer(it) }
                     }
-                    return count
+                    return parsed.size
                 }
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "Failed to parse custom config server JSON array", e)
@@ -520,9 +555,25 @@ object AngConfigManager {
                 LogUtil.e(AppConfig.TAG, "Failed to parse custom config server as single config", e)
             }
             return 0
+        } else if (!server.contains("outbounds") && server.contains("protocol")) {
+            try {
+                val (config, rawOutbound) = CustomOutboundFmt.parse(server)
+                config.subscriptionId = subid
+                config.description = generateDescription(config)
+                if (!append) {
+                    MmkvManager.removeServerViaSubid(subid)
+                }
+                val key = MmkvManager.encodeServerConfig("", config)
+                MmkvManager.encodeServerRaw(key, rawOutbound)
+                return 1
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to parse custom outbound", e)
+            }
+            return 0
         } else if (server.trimStart().startsWith("[Interface]") && server.contains("[Peer]")) {
             try {
-                val config = WgConfParser.parse(server) ?: return R.string.toast_incorrect_protocol
+                val config = WgConfParser.parse(server) ?: return 0
+                config.subscriptionId = subid
                 config.description = generateDescription(config)
                 if (!append) {
                     MmkvManager.removeServerViaSubid(subid)

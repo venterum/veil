@@ -336,7 +336,14 @@ object NotificationManager {
             liveUpdate -> RAY_NG_CHANNEL_ID_LIVE_SHADE
             else -> AppConfig.RAY_NG_CHANNEL_ID
         }
-        val channelName = if (liveUpdate) "${AppConfig.RAY_NG_CHANNEL_NAME} Live" else AppConfig.RAY_NG_CHANNEL_NAME
+        val service = getService()
+        val channelName = if (liveUpdate) {
+            service?.getString(R.string.notification_channel_service_live)
+                ?: "Veil connection speed"
+        } else {
+            service?.getString(R.string.notification_channel_service)
+                ?: "Veil background service"
+        }
         // The status-bar chip and rich buttons come from promotion (kept on for both live channels).
         // Lock-screen display is driven by importance: DEFAULT surfaces the live update on the lock
         // screen, LOW keeps it in the shade / status bar chip only. A channel's importance can't be

@@ -18,8 +18,10 @@ enum class EConfigType(val value: Int, val protocolScheme: String) {
     OLCRTC(11, AppConfig.OLCRTC),
     OPENFLUX(12, AppConfig.OPENFLUX),
     AMNEZIAWG(13, AppConfig.AMNEZIAWG),
+    MASQUE(14, AppConfig.MASQUE),
     POLICYGROUP(101, AppConfig.CUSTOM),
-    PROXYCHAIN(102, AppConfig.CUSTOM);
+    PROXYCHAIN(102, AppConfig.CUSTOM),
+    CUSTOM_OUTBOUND(103, AppConfig.CUSTOM);
 
     companion object {
         fun fromInt(value: Int) = entries.firstOrNull { it.value == value }

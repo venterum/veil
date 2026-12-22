@@ -10,6 +10,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.enums.NetworkType
 import com.v2ray.ang.extension.finishWithMaterialTransition
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.extension.toastSuccess
@@ -56,7 +57,9 @@ class ServerActivity : BaseComponentActivity() {
             securitys = res.getStringArray(R.array.securitys).toList(),
             shadowsocksSecuritys = res.getStringArray(R.array.ss_securitys).toList(),
             flowOptions = res.getStringArray(R.array.flows).toList(),
-            networkOptions = res.getStringArray(R.array.networks).toList(),
+            networkOptions = res.getStringArray(R.array.networks).toList().let { options ->
+                if (configType == EConfigType.VLESS) options else options.filter { it != NetworkType.XDRIVE.type }
+            },
             tcpTypes = res.getStringArray(R.array.header_type_tcp).toList(),
             kcpAndQuicTypes = res.getStringArray(R.array.header_type_kcp_and_quic).toList(),
             grpcModes = res.getStringArray(R.array.mode_type_grpc).toList(),

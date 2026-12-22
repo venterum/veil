@@ -24,6 +24,7 @@ data class ProfileItem(
     var headerType: String? = null,
     var host: String? = null,
     var path: String? = null,
+    var headers: String? = null,
     var seed: String? = null,
     var kcpMtu: Int? = null,
     var kcpTti: Int? = null,
@@ -35,6 +36,9 @@ data class ProfileItem(
     var authority: String? = null,
     var xhttpMode: String? = null,
     var xhttpExtra: String? = null,
+    var xdriveService: String? = null,
+    var xdriveSecrets: String? = null,
+    var xdriveExtra: String? = null,
     var finalMask: String? = null,
     var security: String? = null,
     var sni: String? = null,
@@ -87,7 +91,10 @@ data class ProfileItem(
     var awgRandomTrailers: Boolean? = null,
     var awgDisableCookies: Boolean? = null,
 
+    var obfs: String? = null,
     var obfsPassword: String? = null,
+    var minPacketSize: String? = null,
+    var maxPacketSize: String? = null,
     var portHopping: String? = null,
     var portHoppingInterval: String? = null,
     var pinSHA256: String? = null,
@@ -97,7 +104,11 @@ data class ProfileItem(
     var policyGroupType: String? = null,
     var policyGroupSubscriptionId: String? = null,
     var policyGroupFilter: String? = null,
+    var policyGroupTestOutbounds: Boolean? = null,
+    var policyGroupFallbackTag: String? = null,
+    @Deprecated("Use proxyChainProfileList")
     var proxyChainProfiles: String? = null,
+    var proxyChainProfileList: List<String>? = null,
 
     var browserDialerMode: String? = null,
 
@@ -121,6 +132,11 @@ data class ProfileItem(
             return ProfileItem(configType = configType)
         }
     }
+
+    fun isGeckoObfs(): Boolean =
+        obfs.equals("gecko", ignoreCase = true)
+            || !minPacketSize.isNullOrBlank()
+            || !maxPacketSize.isNullOrBlank()
 
     fun getServerAddressAndPort(): String {
         if (server.isNullOrEmpty() && configType == EConfigType.CUSTOM) {
@@ -153,6 +169,11 @@ data class ProfileItem(
                 && this.serviceName == obj.serviceName
                 && this.authority == obj.authority
                 && this.xhttpMode == obj.xhttpMode
+                && this.xhttpExtra == obj.xhttpExtra
+                && this.xdriveService == obj.xdriveService
+                && this.xdriveSecrets == obj.xdriveSecrets
+                && this.xdriveExtra == obj.xdriveExtra
+                && this.finalMask == obj.finalMask
 
                 && this.security == obj.security
                 && this.sni == obj.sni
@@ -196,11 +217,15 @@ data class ProfileItem(
                 && this.awgRandomTrailers == obj.awgRandomTrailers
                 && this.awgDisableCookies == obj.awgDisableCookies
 
+                && this.obfs == obj.obfs
                 && this.obfsPassword == obj.obfsPassword
+                && this.minPacketSize == obj.minPacketSize
+                && this.maxPacketSize == obj.maxPacketSize
                 && this.portHopping == obj.portHopping
                 && this.portHoppingInterval == obj.portHoppingInterval
                 && this.pinnedCA256 == obj.pinnedCA256
                 && this.proxyChainProfiles == obj.proxyChainProfiles
+                && this.proxyChainProfileList == obj.proxyChainProfileList
 
                 && this.olcrtcCarrier == obj.olcrtcCarrier
                 && this.olcrtcTransport == obj.olcrtcTransport

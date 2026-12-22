@@ -1,6 +1,7 @@
 package com.v2ray.ang.core
 
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.dto.entities.ProfileEntry
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.RulesetItem
 import com.v2ray.ang.dto.entities.SubscriptionItem
@@ -63,16 +64,22 @@ interface CoreEnvironment {
     fun socksPassword(): String? =
         settingsString(AppConfig.PREF_SOCKS_PASSWORD)?.trim()?.takeIf { it.isNotEmpty() }
 
-    fun serverViaRemarks(remarks: String?): ProfileItem? {
+    fun serverViaRemarks(remarks: String?): ProfileItem? =
+        serverEntryViaRemarks(remarks)?.profile
+
+    fun serverEntryViaRemarks(remarks: String?): ProfileEntry? {
         if (remarks.isNullOrEmpty()) return null
         return allServerGuids()
-            .firstNotNullOfOrNull { guid -> serverConfig(guid)?.takeIf { it.remarks == remarks } }
+            .firstNotNullOfOrNull { guid ->
+                serverConfig(guid)?.takeIf { it.remarks == remarks }?.let { ProfileEntry(guid, it) }
+            }
     }
 
     private fun dnsServers(key: String, default: String): List<String> {
         val configured = settingsString(key) ?: default
         val servers = configured.split(",")
-            .filter { TextCodec.isPureIpAddress(it) || TextCodec.isCoreDNSAddress(it) }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && (TextCodec.isPureIpAddress(it) || TextCodec.isCoreDNSAddress(it)) }
         return servers.ifEmpty { listOf(default) }
     }
 }

@@ -60,6 +60,7 @@ import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.extension.toastSuccess
 import com.v2ray.ang.fmt.CustomFmt
+import com.v2ray.ang.fmt.CustomOutboundFmt
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.base.BaseComponentActivity
@@ -83,11 +84,20 @@ class ServerCustomConfigActivity : BaseComponentActivity() {
 
     private var initialRemarks: String = ""
     private var initialContent: String = ""
+    private var configType: EConfigType = EConfigType.CUSTOM
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val createType = EConfigType.fromInt(
+            intent.getIntExtra("createConfigType", EConfigType.CUSTOM.value)
+        ) ?: EConfigType.CUSTOM
         val config = MmkvManager.decodeServerConfig(editGuid)
-        initialRemarks = config?.remarks ?: ""
+        config?.let {
+            configType = it.configType
+            initialRemarks = it.remarks
+        } ?: run {
+            configType = createType
+        }
         initialContent = MmkvManager.decodeServerRaw(editGuid).orEmpty()
     }
 
@@ -113,8 +123,15 @@ class ServerCustomConfigActivity : BaseComponentActivity() {
             return false
         }
 
+        var contentToSave = content
         val parsedProfile = try {
-            CustomFmt.parse(content)
+            if (configType == EConfigType.CUSTOM_OUTBOUND) {
+                val (profile, rawOutbound) = CustomOutboundFmt.parse(content)
+                contentToSave = rawOutbound
+                profile
+            } else {
+                CustomFmt.parse(content)
+            }
         } catch (e: Exception) {
             LogUtil.e(
                 AppConfig.TAG,
@@ -130,7 +147,7 @@ class ServerCustomConfigActivity : BaseComponentActivity() {
 
         val config =
             MmkvManager.decodeServerConfig(editGuid)
-                ?: ProfileItem.create(EConfigType.CUSTOM)
+                ?: ProfileItem.create(configType)
 
         config.remarks =
             remarks.ifEmpty { parsedProfile.remarks.orEmpty() }
@@ -147,7 +164,7 @@ class ServerCustomConfigActivity : BaseComponentActivity() {
 
         MmkvManager.encodeServerRaw(
             savedGuid,
-            content
+            contentToSave
         )
 
         toastSuccess(R.string.toast_success)

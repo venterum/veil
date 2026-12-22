@@ -1,5 +1,6 @@
 package com.v2ray.ang
 
+import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.TextCodec
 import java.util.Base64
 import kotlin.test.Test
@@ -27,6 +28,13 @@ class TextCodecTest {
     fun uriComponentKeepsLiteralPlus() {
         assertEquals("a+b c", TextCodec.decodeURIComponent("a%2Bb%20c"))
         assertEquals("a%2Bb%20c", TextCodec.encodeURIComponent("a+b c"))
+    }
+
+    @Test
+    fun jsonPrettyKeepsFractionsAndWholeNumbers() {
+        val json = JsonUtil.toJsonPretty(mapOf("fraction" to 0.4, "whole" to 2.0))!!
+        assertTrue(json.contains("0.4"))
+        assertTrue(json.contains(": 2"))
     }
 
     @Test

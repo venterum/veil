@@ -17,6 +17,7 @@ import com.v2ray.ang.dto.V2rayConfig
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.RulesetItem
 import com.v2ray.ang.dto.entities.SubscriptionItem
+import com.v2ray.ang.dto.entities.ensureUniqueIds
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.enums.Language
 import com.v2ray.ang.enums.RoutingType
@@ -38,15 +39,37 @@ import kotlin.random.Random
 
 object SettingsManager {
 
-    @Volatile
-    private var runtimeSocksPort: Int? = null
-
     fun initApp(context: Context) {
         ensureDefaultSettings()
         //ensureDefaultSubscription()
         initRoutingRulesets(context)
         migrateServerListToSubscriptions()
         migrateHysteria2PinSHA256()
+        migrateProxyChainProfiles()
+    }
+
+    /**
+     * Migrate the legacy comma-separated proxy chain remarks into a list so remarks
+     * containing commas survive.
+     */
+    private fun migrateProxyChainProfiles() {
+        var changed = false
+        decodeAllServerList().forEach { guid ->
+            val config = decodeServerConfig(guid) ?: return@forEach
+            @Suppress("DEPRECATION")
+            val legacy = config.proxyChainProfiles ?: return@forEach
+            if (legacy.isBlank()) return@forEach
+            if (config.proxyChainProfileList == null) {
+                config.proxyChainProfileList = legacy.split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+            }
+            @Suppress("DEPRECATION")
+            config.proxyChainProfiles = null
+            MmkvManager.encodeServerConfig(guid, config)
+            changed = true
+        }
+        if (changed) LogUtil.i(AppConfig.TAG, "Migrated proxy chain profiles to list storage")
     }
 
     /**
@@ -102,12 +125,13 @@ object SettingsManager {
      * @param index The index of the routing type.
      * @param blockAds Whether to include the ad-block rules module.
      */
-    fun resetRoutingRulesetsFromPresets(context: Context, index: Int, blockAds: Boolean) {
-        val base = getPresetRoutingRulesets(context, index) ?: return
+    fun resetRoutingRulesetsFromPresets(context: Context, index: Int, blockAds: Boolean): Boolean {
+        val base = getPresetRoutingRulesets(context, index) ?: return false
         val rulesetList = if (blockAds) withBlockAdsModule(context, base) else base
-        resetRoutingRulesetsCommon(rulesetList)
-        MmkvManager.encodeSettings(AppConfig.PREF_ROUTING_PRESET, index.toString())
-        MmkvManager.encodeSettings(AppConfig.PREF_ROUTING_BLOCK_ADS, blockAds)
+        if (!resetRoutingRulesetsCommon(rulesetList)) return false
+        val presetOk = MmkvManager.encodeSettings(AppConfig.PREF_ROUTING_PRESET, index.toString())
+        val blockOk = MmkvManager.encodeSettings(AppConfig.PREF_ROUTING_BLOCK_ADS, blockAds)
+        return presetOk && blockOk
     }
 
     /**
@@ -144,9 +168,8 @@ object SettingsManager {
                 return false
             }
 
-            resetRoutingRulesetsCommon(rulesetList)
-            MmkvManager.encodeSettings(AppConfig.PREF_ROUTING_PRESET, null)
-            return true
+            if (!resetRoutingRulesetsCommon(rulesetList)) return false
+            return MmkvManager.encodeSettings(AppConfig.PREF_ROUTING_PRESET, null)
         } catch (e: Exception) {
             LogUtil.e(ANG_PACKAGE, "Failed to reset routing rulesets", e)
             return false
@@ -157,7 +180,7 @@ object SettingsManager {
      * Common method to reset routing rulesets.
      * @param rulesetList The list of rulesets.
      */
-    private fun resetRoutingRulesetsCommon(rulesetList: MutableList<RulesetItem>) {
+    private fun resetRoutingRulesetsCommon(rulesetList: MutableList<RulesetItem>): Boolean {
         val rulesetNew: MutableList<RulesetItem> = mutableListOf()
         MmkvManager.decodeRoutingRulesets()?.forEach { key ->
             if (key.locked == true) {
@@ -166,7 +189,8 @@ object SettingsManager {
         }
 
         rulesetNew.addAll(rulesetList)
-        MmkvManager.encodeRoutingRulesets(rulesetNew)
+        rulesetNew.ensureUniqueIds()
+        return MmkvManager.encodeRoutingRulesets(rulesetNew)
     }
 
     /**
@@ -188,8 +212,8 @@ object SettingsManager {
      * @param index The index of the ruleset.
      * @param ruleset The RulesetItem to save.
      */
-    fun saveRoutingRuleset(index: Int, ruleset: RulesetItem?) {
-        if (ruleset == null) return
+    fun saveRoutingRuleset(index: Int, ruleset: RulesetItem?): Boolean {
+        if (ruleset == null) return false
 
         var rulesetList = MmkvManager.decodeRoutingRulesets()
         if (rulesetList.isNullOrEmpty()) {
@@ -201,8 +225,8 @@ object SettingsManager {
         } else {
             rulesetList[index] = ruleset
         }
-        MmkvManager.encodeRoutingRulesets(rulesetList)
-        MmkvManager.encodeSettings(AppConfig.PREF_ROUTING_PRESET, null)
+        if (!MmkvManager.encodeRoutingRulesets(rulesetList)) return false
+        return MmkvManager.encodeSettings(AppConfig.PREF_ROUTING_PRESET, null)
     }
 
     /**
@@ -237,14 +261,14 @@ object SettingsManager {
         if (config.configType == EConfigType.CUSTOM) {
             val raw = MmkvManager.decodeServerRaw(guid) ?: return false
             val v2rayConfig = JsonUtil.fromJsonSafe(raw, V2rayConfig::class.java)
-            val exist = v2rayConfig?.routing?.rules?.filter { it.outboundTag == TAG_DIRECT }?.any {
+            val exist = v2rayConfig?.routing?.rules?.filter { it.process.isNullOrEmpty() && it.outboundTag == TAG_DIRECT }?.any {
                 it.domain?.contains(GEOSITE_PRIVATE) == true || it.ip?.contains(GEOIP_PRIVATE) == true
             }
             return exist == true
         }
 
         val rulesetItems = MmkvManager.decodeRoutingRulesets()
-        val exist = rulesetItems?.filter { it.enabled && it.outboundTag == TAG_DIRECT }?.any {
+        val exist = rulesetItems?.filter { it.appliesToAllApps && it.outboundTag == TAG_DIRECT }?.any {
             it.domain?.contains(GEOSITE_PRIVATE) == true || it.ip?.contains(GEOIP_PRIVATE) == true
         }
         return exist == true
@@ -335,7 +359,8 @@ object SettingsManager {
     fun getSocksPort(): Int {
         val port =
             if (IsDynamicSocksPort()) {
-                runtimeSocksPort ?: refreshRuntimeSocksPort()
+                val savedPort = MmkvManager.decodeSettingsInt(AppConfig.PREF_RUNTIME_SOCKS_PORT, 0)
+                if (savedPort in 10000..65535) savedPort else refreshRuntimeSocksPort()
             } else {
                 Utils.parseInt(MmkvManager.decodeSettingsString(AppConfig.PREF_SOCKS_PORT), AppConfig.PORT_SOCKS.toInt())
             }
@@ -345,8 +370,9 @@ object SettingsManager {
     @Synchronized
     fun refreshRuntimeSocksPort(): Int? {
         if (IsDynamicSocksPort()) {
-            runtimeSocksPort = generateRandomSocksPort()
-            return runtimeSocksPort
+            val newPort = generateRandomSocksPort()
+            MmkvManager.encodeSettings(AppConfig.PREF_RUNTIME_SOCKS_PORT, newPort)
+            return newPort
         }
         return null
     }
@@ -416,7 +442,7 @@ object SettingsManager {
      */
     fun getVpnDnsServers(): List<String> {
         val vpnDns = MmkvManager.decodeSettingsString(AppConfig.PREF_VPN_DNS) ?: AppConfig.DNS_VPN
-        return vpnDns.split(",").filter { Utils.isPureIpAddress(it) }
+        return vpnDns.split(",").map { it.trim() }.filter { it.isNotEmpty() && Utils.isPureIpAddress(it) }
     }
 
     /**
@@ -462,6 +488,10 @@ object SettingsManager {
             Language.ARABIC -> Locale.forLanguageTag("ar")
             Language.BANGLA -> Locale.forLanguageTag("bn")
             Language.BAKHTIARI -> Locale.forLanguageTag("bqi-IR")
+            Language.AZERBAIJANI -> Locale.forLanguageTag("az")
+            Language.PORTUGUESE_BR -> Locale.forLanguageTag("pt-BR")
+            Language.PORTUGUESE_PT -> Locale.forLanguageTag("pt-PT")
+            Language.PASHTO -> Locale.forLanguageTag("ps")
         }
     }
 

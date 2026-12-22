@@ -73,11 +73,16 @@ class ServerProxyChainActivity : BaseComponentActivity() {
         super.onCreate(savedInstanceState)
 
         allRemarks = SettingsManager.getProfileRemarks(
-            excludeConfigTypes = setOf(EConfigType.CUSTOM, EConfigType.POLICYGROUP, EConfigType.PROXYCHAIN)
+            excludeConfigTypes = setOf(
+                EConfigType.CUSTOM, EConfigType.CUSTOM_OUTBOUND,
+                EConfigType.POLICYGROUP, EConfigType.PROXYCHAIN
+            )
         )
         val config = MmkvManager.decodeServerConfig(editGuid)
         initialRemarks = config?.remarks ?: ""
-        initialMembers = config?.proxyChainProfiles?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: listOf("", "")
+        initialMembers = config?.proxyChainProfileList
+            ?: config?.proxyChainProfiles?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?: listOf("", "")
     }
 
     @Composable
@@ -137,8 +142,9 @@ class ServerProxyChainActivity : BaseComponentActivity() {
                 ?: ProfileItem.create(EConfigType.PROXYCHAIN)
 
         config.remarks = remarks.trim()
-        config.proxyChainProfiles =
-            chainMembers.joinToString(",")
+        config.proxyChainProfileList = chainMembers
+        @Suppress("DEPRECATION")
+        config.proxyChainProfiles = null
 
         config.description =
             chainMembers.joinToString(" -> ")

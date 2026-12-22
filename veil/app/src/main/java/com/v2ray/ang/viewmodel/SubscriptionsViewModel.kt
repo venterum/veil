@@ -67,16 +67,34 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
 
     fun updateSubscriptions() {
         val updateSubscription = MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, false)
-        if (updateSubscription) {
-            updateSubscriptionsOnly()
+        val autoTest = MmkvManager.decodeSettingsBool(
+            AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION,
+            false
+        )
+        when {
+            autoTest -> updateSubscriptionsAndTest()
+            updateSubscription -> updateSubscriptionsOnly()
         }
     }
 
-    fun updateSubscriptionsOnly() {
+    fun updateSubscriptionsSelected(subIds: List<String>) {
+        if (subIds.isEmpty()) return
+        val autoTest = MmkvManager.decodeSettingsBool(
+            AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION,
+            false
+        )
+        if (autoTest) {
+            updateSubscriptionsAndTest(subIds)
+        } else if (MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, false)) {
+            updateSubscriptionsOnly(subIds)
+        }
+    }
+
+    fun updateSubscriptionsOnly(subIds: List<String>? = null) {
         launchLoading {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    AngConfigManager.updateConfigViaSubAll()
+                    updateSubscriptionsInternal(subIds)
                 }
                 showUpdateResult(result)
                 reload()
@@ -84,6 +102,52 @@ class SubscriptionsViewModel(application: Application) : BaseViewModel(applicati
                 throw cancelled
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "Subscription update failed", e)
+                toastError(R.string.toast_failure)
+            }
+        }
+    }
+
+    private fun updateSubscriptionsInternal(subIds: List<String>?): SubscriptionUpdateResult {
+        if (subIds == null) return AngConfigManager.updateConfigViaSubAll()
+        return subIds.fold(SubscriptionUpdateResult()) { acc, subId ->
+            val item = MmkvManager.decodeSubscription(subId)
+                ?: return@fold acc + SubscriptionUpdateResult(skipCount = 1)
+            acc + AngConfigManager.updateConfigViaSub(SubscriptionCache(subId, item))
+        }
+    }
+
+    private fun updateSubscriptionsAndTest(subIds: List<String>? = null) {
+        launchLoading {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    updateSubscriptionsInternal(subIds)
+                }
+                showUpdateResult(result)
+                reload()
+                val testGuids = if (subIds == null) {
+                    MmkvManager.decodeAllServerList()
+                } else {
+                    subIds.flatMap { MmkvManager.decodeServerList(it) }
+                }
+                if (result.successCount > 0 && testGuids.isNotEmpty()) {
+                    MessageUtil.sendMsg2TestService(
+                        app,
+                        TestServiceMessage(key = AppConfig.MSG_MEASURE_CONFIG_CANCEL)
+                    )
+                    MmkvManager.clearAllTestDelayResults(testGuids)
+                    MessageUtil.sendMsg2TestService(
+                        app,
+                        TestServiceMessage(
+                            key = AppConfig.MSG_MEASURE_CONFIG_START,
+                            serverGuids = testGuids.toList()
+                        )
+                    )
+                    toast(getString(R.string.connection_test_testing_count, testGuids.size))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "Subscription update and test failed", e)
                 toastError(R.string.toast_failure)
             }
         }

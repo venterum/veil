@@ -34,6 +34,9 @@ class ServerEditUiState(
         val OLCRTC_CARRIERS = listOf("jitsi", "wbstream", "telemost")
         val OLCRTC_TRANSPORTS = listOf("datachannel", "vp8channel", "seichannel", "videochannel")
         val OPENFLUX_TRANSPORTS = OpenFluxManager.TRANSPORTS
+        val MASQUE_ALPN_OPTIONS = listOf("h3", "h2")
+        val HYSTERIA_OBFS_OPTIONS = listOf("none", "salamander", "gecko")
+        val XDRIVE_SERVICES = listOf("google-drive", "s3", "template", "local")
         private val TRANSPORT_TYPES =
             listOf(EConfigType.VMESS, EConfigType.SHADOWSOCKS, EConfigType.VLESS, EConfigType.TROJAN)
     }
@@ -44,7 +47,7 @@ class ServerEditUiState(
     val showAddressPort = configType != EConfigType.OLCRTC && configType != EConfigType.OPENFLUX
     val showCredential = configType !in setOf(
         EConfigType.SOCKS, EConfigType.HTTP, EConfigType.WIREGUARD, EConfigType.AMNEZIAWG,
-        EConfigType.OLCRTC, EConfigType.OPENFLUX
+        EConfigType.OLCRTC, EConfigType.OPENFLUX, EConfigType.MASQUE
     )
     val showSocksAuth = configType == EConfigType.SOCKS || configType == EConfigType.HTTP
     val showVlessExtras = configType == EConfigType.VLESS
@@ -57,6 +60,7 @@ class ServerEditUiState(
     val showHysteriaSection = configType == EConfigType.HYSTERIA2
     val showOlcrtcSection = configType == EConfigType.OLCRTC
     val showOpenfluxSection = configType == EConfigType.OPENFLUX
+    val showMasqueSection = configType == EConfigType.MASQUE
 
     var remarks by mutableStateOf("")
     var address by mutableStateOf("")
@@ -75,6 +79,9 @@ class ServerEditUiState(
     var kcpMtu by mutableStateOf("")
     var kcpTti by mutableStateOf("")
     var xhttpExtra by mutableStateOf("")
+    var xdriveServiceIndex by mutableStateOf(0)
+    var xdriveSecrets by mutableStateOf("")
+    var xdriveExtra by mutableStateOf("")
     var finalMask by mutableStateOf("")
     var browserDialerIndex by mutableStateOf(0)
 
@@ -129,7 +136,10 @@ class ServerEditUiState(
     var awgDisableCookies by mutableStateOf(false)
     var awgAdvancedExpanded by mutableStateOf(false)
 
+    var obfs by mutableStateOf("")
     var obfsPassword by mutableStateOf("")
+    var minPacketSize by mutableStateOf("")
+    var maxPacketSize by mutableStateOf("")
     var portHopping by mutableStateOf("")
     var portHoppingInterval by mutableStateOf("")
     var bandwidthDown by mutableStateOf("")
@@ -149,11 +159,29 @@ class ServerEditUiState(
     var openfluxMaxUid by mutableStateOf("")
     var openfluxKey by mutableStateOf("")
 
+    var masquePrivateKey by mutableStateOf("")
+    var masquePublicKey by mutableStateOf("")
+    var masqueHeaders by mutableStateOf("")
+    var masqueLocalAddress by mutableStateOf("")
+    var masqueDns by mutableStateOf("")
+    var masqueAlpnIndex by mutableStateOf(0)
+
     val network: String get() = networkOptions.getOrElse(networkIndex) { networkOptions[0] }
     val flow: String get() = flowOptions.getOrElse(flowIndex) { flowOptions[0] }
     val securityMethod: String get() = securityOptions.getOrElse(securityIndex) { securityOptions[0] }
     val streamSecurity: String get() = streamSecurityOptions.getOrElse(streamSecurityIndex) { "" }
     val headerTypeOptions: List<String> get() = transportTypes(network)
+    val showXdriveSettings: Boolean get() = showTransport && network == NetworkType.XDRIVE.type
+    val xdriveService: String get() = XDRIVE_SERVICES.getOrElse(xdriveServiceIndex) { XDRIVE_SERVICES[0] }
+    val masqueAlpn: String get() = MASQUE_ALPN_OPTIONS.getOrElse(masqueAlpnIndex) { MASQUE_ALPN_OPTIONS[0] }
+    val selectedObfs: String
+        get() = when {
+            obfs.equals("none", ignoreCase = true) -> "none"
+            obfs.equals("gecko", ignoreCase = true) -> "gecko"
+            minPacketSize.isNotBlank() || maxPacketSize.isNotBlank() -> "gecko"
+            obfs.equals("salamander", ignoreCase = true) || obfsPassword.isNotBlank() -> "salamander"
+            else -> "none"
+        }
 
     init {
         if (source != null) bind(source) else resetForCreate()
@@ -177,6 +205,19 @@ class ServerEditUiState(
         wireguardDns = ""
         wireguardAllowedIps = ""
         wireguardKeepalive = ""
+        obfs = ""
+        obfsPassword = ""
+        minPacketSize = ""
+        maxPacketSize = ""
+        xdriveServiceIndex = 0
+        xdriveSecrets = ""
+        xdriveExtra = ""
+        masquePrivateKey = ""
+        masquePublicKey = ""
+        masqueHeaders = ""
+        masqueLocalAddress = "${AppConfig.MASQUE_LOCAL_ADDRESS_V4},${AppConfig.MASQUE_LOCAL_ADDRESS_V6}"
+        masqueDns = ""
+        masqueAlpnIndex = 0
         awgJc = ""
         awgJmin = ""
         awgJmax = ""
@@ -219,6 +260,22 @@ class ServerEditUiState(
                 encryption = config.method?.takeIf { it.isNotBlank() } ?: "none"
                 val idx = Utils.arrayFind(flowOptions.toTypedArray(), config.flow.orEmpty())
                 if (idx >= 0) flowIndex = idx
+                xdriveServiceIndex = XDRIVE_SERVICES.indexOf(
+                    config.xdriveService?.takeIf { it.isNotBlank() } ?: AppConfig.XDRIVE_SERVICE_GOOGLE_DRIVE
+                ).coerceAtLeast(0)
+                xdriveSecrets = config.xdriveSecrets.orEmpty()
+                xdriveExtra = config.xdriveExtra.orEmpty()
+            }
+
+            EConfigType.MASQUE -> {
+                masquePrivateKey = config.secretKey.orEmpty()
+                masquePublicKey = config.publicKey.orEmpty()
+                masqueHeaders = config.headers.orEmpty()
+                masqueLocalAddress = config.localAddress?.takeIf { it.isNotBlank() }
+                    ?: "${AppConfig.MASQUE_LOCAL_ADDRESS_V4},${AppConfig.MASQUE_LOCAL_ADDRESS_V6}"
+                masqueDns = config.dns.orEmpty()
+                val alpn = config.alpn?.trim()?.takeIf { it.isNotEmpty() } ?: "h3"
+                masqueAlpnIndex = MASQUE_ALPN_OPTIONS.indexOf(alpn).coerceAtLeast(0)
             }
 
             EConfigType.WIREGUARD, EConfigType.AMNEZIAWG -> {
@@ -267,7 +324,10 @@ class ServerEditUiState(
             }
 
             EConfigType.HYSTERIA2 -> {
+                obfs = config.obfs.orEmpty()
                 obfsPassword = config.obfsPassword.orEmpty()
+                minPacketSize = config.minPacketSize.orEmpty()
+                maxPacketSize = config.maxPacketSize.orEmpty()
                 portHopping = config.portHopping.orEmpty()
                 portHoppingInterval = config.portHoppingInterval.orEmpty()
                 bandwidthDown = config.bandwidthDown.orEmpty()
@@ -391,6 +451,7 @@ class ServerEditUiState(
             NetworkType.XHTTP.type -> R.string.server_lab_path_xhttp
             NetworkType.H2.type -> R.string.server_lab_path_h2
             NetworkType.GRPC.type -> R.string.server_lab_path_grpc
+            NetworkType.XDRIVE.type -> R.string.server_lab_xdrive_remote_folder
             else -> R.string.server_lab_path
         }
 
@@ -509,6 +570,24 @@ class ServerEditUiState(
         if (showXhttpExtra && xhttpExtra.isNotBlank() && JsonUtil.parseString(xhttpExtra) == null) {
             return R.string.server_lab_xhttp_extra
         }
+        if (showXdriveSettings && xdriveExtra.isNotBlank() && JsonUtil.parseString(xdriveExtra) == null) {
+            return R.string.server_lab_xdrive_extra_invalid
+        }
+        if (configType == EConfigType.MASQUE && masqueHeaders.isNotBlank()) {
+            val headers = JsonUtil.parseString(masqueHeaders)
+            if (headers == null || headers.entrySet().any { !it.value.isJsonPrimitive || !it.value.asJsonPrimitive.isString }) {
+                return R.string.server_lab_masque_headers_invalid
+            }
+        }
+        if (configType == EConfigType.HYSTERIA2 && selectedObfs == "gecko") {
+            val min = minPacketSize.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
+            val max = maxPacketSize.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
+            if ((minPacketSize.isNotBlank() && (min == null || min <= 0)) ||
+                (maxPacketSize.isNotBlank() && (max == null || max <= 0)) ||
+                (min != null && max != null && min > max)) {
+                return R.string.server_lab_packet_size_invalid
+            }
+        }
         if (finalMask.isNotBlank() && JsonUtil.parseString(finalMask) == null) {
             return R.string.server_lab_final_mask
         }
@@ -608,11 +687,37 @@ class ServerEditUiState(
             }
 
             EConfigType.HYSTERIA2 -> {
-                config.obfsPassword = obfsPassword.ifBlank { null }
+                val selected = selectedObfs
+                config.obfs = if (selected == "none") null else selected
+                config.obfsPassword = if (selected == "none") null else obfsPassword.ifBlank { null }
+                config.minPacketSize = if (selected == "gecko") minPacketSize.trim().ifBlank { null } else null
+                config.maxPacketSize = if (selected == "gecko") maxPacketSize.trim().ifBlank { null } else null
                 config.portHopping = portHopping.ifBlank { null }
                 config.portHoppingInterval = portHoppingInterval.trim().ifBlank { null }
                 config.bandwidthDown = bandwidthDown.ifBlank { null }
                 config.bandwidthUp = bandwidthUp.ifBlank { null }
+            }
+
+            EConfigType.MASQUE -> {
+                config.network = NetworkType.MASQUE.type
+                config.security = AppConfig.TLS
+                config.insecure = false
+                config.alpn = masqueAlpn
+                config.sni = sni.trim()
+                config.fingerPrint = if (masqueAlpn == "h2") {
+                    fingerprintOptions.getOrElse(fingerprintIndex) { fingerprintOptions[0] }
+                } else {
+                    null
+                }
+                config.pinnedCA256 = pinnedCA256.trim().ifBlank { null }
+                config.secretKey = masquePrivateKey.trim()
+                config.publicKey = masquePublicKey.trim()
+                config.host = requestHost.trim()
+                config.path = path.trim()
+                config.headers = masqueHeaders.trim().ifBlank { null }
+                config.localAddress = masqueLocalAddress.trim().ifBlank { null }
+                config.dns = masqueDns.trim().ifBlank { null }
+                config.finalMask = finalMask.trim().ifBlank { null }
             }
 
             EConfigType.OLCRTC -> {
@@ -648,7 +753,7 @@ class ServerEditUiState(
         val typeValue = types.getOrElse(headerTypeIndex) { types[0] }
 
         profileItem.network = network
-        profileItem.headerType = typeValue
+        profileItem.headerType = if (network == NetworkType.XDRIVE.type) null else typeValue
         profileItem.host = requestHost.trim()
         profileItem.path = path.trim()
         profileItem.seed = path.trim()
@@ -660,6 +765,16 @@ class ServerEditUiState(
         profileItem.xhttpMode = typeValue
         profileItem.xhttpExtra = xhttpExtra.trim().nullIfBlank()
         profileItem.finalMask = finalMask.trim().nullIfBlank()
+        if (network == NetworkType.XDRIVE.type) {
+            profileItem.host = ""
+            profileItem.xdriveService = xdriveService
+            profileItem.xdriveSecrets = xdriveSecrets.trim().ifBlank { null }
+            profileItem.xdriveExtra = xdriveExtra.trim().ifBlank { null }
+        } else {
+            profileItem.xdriveService = null
+            profileItem.xdriveSecrets = null
+            profileItem.xdriveExtra = null
+        }
         profileItem.kcpMtu = kcpMtu.toIntOrNull()
         profileItem.kcpTti = kcpTti.toIntOrNull()
         if (network == NetworkType.WS.type || network == NetworkType.XHTTP.type) {

@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -19,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NetworkPing
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -94,6 +98,7 @@ class SubSettingActivity : BaseComponentActivity() {
             onBackClick = { finish() },
             onAddClick = { startActivity(Intent(this, SubEditActivity::class.java)) },
             onSubUpdate = { viewModel.updateSubscriptions() },
+            onSubUpdateSelected = { ids -> viewModel.updateSubscriptionsSelected(ids) },
             onEditSub = { subId ->
                 startActivity(Intent(this, SubEditActivity::class.java).putExtra("subId", subId))
             },
@@ -121,6 +126,7 @@ fun SubSettingScreen(
     onBackClick: () -> Unit,
     onAddClick: () -> Unit,
     onSubUpdate: () -> Unit,
+    onSubUpdateSelected: (List<String>) -> Unit,
     onEditSub: (String) -> Unit,
     onRemoveSub: (String) -> Unit,
     onShareQRCode: (String) -> Bitmap?,
@@ -257,11 +263,51 @@ fun SubSettingScreen(
             false
         )
         var autoSortAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)
+        val updatable = remember(subscriptions) {
+            subscriptions.filter { it.subscription.enabled && it.subscription.url.isNotEmpty() }
+        }
+        var selectedSubIds by remember(subscriptions) {
+            mutableStateOf(updatable.map { it.guid }.toSet())
+        }
 
         AlertDialog(
             onDismissRequest = { showUpdateDialog = false },
+            title = { Text(text = stringResource(R.string.title_sub_update)) },
             text = {
                 Column {
+                    if (updatable.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 160.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            updatable.forEach { subCache ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = subCache.guid in selectedSubIds,
+                                        onCheckedChange = { checked ->
+                                            selectedSubIds = if (checked) {
+                                                selectedSubIds + subCache.guid
+                                            } else {
+                                                selectedSubIds - subCache.guid
+                                            }
+                                        }
+                                    )
+                                    Text(
+                                        text = subCache.subscription.remarks.ifEmpty { subCache.subscription.url },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                     SettingsSwitchItem(
                         title = stringResource(R.string.title_sub_update),
                         checked = updateSubscription,
@@ -290,10 +336,13 @@ fun SubSettingScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    showUpdateDialog = false
-                    onSubUpdate()
-                }) {
+                TextButton(
+                    onClick = {
+                        showUpdateDialog = false
+                        onSubUpdateSelected(selectedSubIds.toList())
+                    },
+                    enabled = selectedSubIds.isNotEmpty()
+                ) {
                     Text(text = stringResource(android.R.string.ok))
                 }
             },

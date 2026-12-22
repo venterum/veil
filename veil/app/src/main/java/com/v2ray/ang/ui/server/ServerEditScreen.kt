@@ -81,6 +81,7 @@ import android.content.Intent
 import android.net.Uri
 import com.v2ray.ang.R
 import com.v2ray.ang.enums.EConfigType
+import com.v2ray.ang.enums.NetworkType
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.ui.compose.AppTopBar
 import com.v2ray.ang.ui.compose.verticalScrollbar
@@ -361,6 +362,7 @@ private fun protocolDocsUrl(configType: EConfigType): String? = when (configType
     EConfigType.WIREGUARD -> "https://www.wireguard.com/quickstart/"
     EConfigType.AMNEZIAWG -> "https://docs.amnezia.org/documentation/amnezia-wg/"
     EConfigType.HYSTERIA2 -> "https://v2.hysteria.network/docs/"
+    EConfigType.MASQUE -> "https://xtls.github.io/config/outbounds/masque.html"
     EConfigType.OLCRTC -> "https://github.com/openlibrecommunity/olcrtc#readme"
     EConfigType.OPENFLUX -> "https://github.com/p1neappleXpress/OpenFlux#readme"
     else -> null
@@ -376,6 +378,7 @@ private fun protocolDescriptionRes(configType: EConfigType): Int = when (configT
     EConfigType.WIREGUARD -> R.string.server_help_desc_wireguard
     EConfigType.AMNEZIAWG -> R.string.server_help_desc_amneziawg
     EConfigType.HYSTERIA2 -> R.string.server_help_desc_hysteria2
+    EConfigType.MASQUE -> R.string.server_help_desc_masque
     EConfigType.OLCRTC -> R.string.server_help_desc_olcrtc
     EConfigType.OPENFLUX -> R.string.server_help_desc_openflux
     else -> R.string.server_hint_untitled
@@ -390,6 +393,7 @@ private fun protocolIcon(configType: EConfigType): ImageVector = when (configTyp
     EConfigType.WIREGUARD -> Icons.Outlined.VpnLock
     EConfigType.AMNEZIAWG -> Icons.Outlined.Security
     EConfigType.HYSTERIA2 -> Icons.Outlined.RocketLaunch
+    EConfigType.MASQUE -> Icons.Outlined.Lan
     EConfigType.OLCRTC -> Icons.Outlined.Videocam
     EConfigType.OPENFLUX -> Icons.Outlined.Cloud
     else -> Icons.Outlined.Lan
@@ -524,7 +528,13 @@ private fun SectionContent(
                 onValueChange = { uiState.wireguardLocalAddress = it }
             )
             EditTextField(
-                label = stringResource(R.string.server_lab_dns),
+                label = stringResource(
+                    if (uiState.configType == EConfigType.WIREGUARD) {
+                        R.string.server_lab_remote_dns
+                    } else {
+                        R.string.server_lab_dns
+                    }
+                ),
                 value = uiState.wireguardDns,
                 onValueChange = { uiState.wireguardDns = it },
                 placeholder = "1.1.1.1, 8.8.8.8"
@@ -716,11 +726,43 @@ private fun SectionContent(
     if (uiState.showHysteriaSection) {
         SectionHeader(title = stringResource(R.string.server_section_hysteria2))
         FormCard {
-            EditTextField(
-                label = stringResource(R.string.server_obfs_password),
-                value = uiState.obfsPassword,
-                onValueChange = { uiState.obfsPassword = it }
+            val selectedObfs = uiState.selectedObfs
+            EditDropdownField(
+                label = stringResource(R.string.server_obfs_type),
+                selectedIndex = ServerEditUiState.HYSTERIA_OBFS_OPTIONS.indexOf(selectedObfs).coerceAtLeast(0),
+                options = ServerEditUiState.HYSTERIA_OBFS_OPTIONS,
+                noneLabel = noneLabel,
+                onSelectedIndex = { index ->
+                    val selected = ServerEditUiState.HYSTERIA_OBFS_OPTIONS.getOrElse(index) { "none" }
+                    uiState.obfs = if (selected == "none") "" else selected
+                    if (selected == "none") uiState.obfsPassword = ""
+                    if (selected != "gecko") {
+                        uiState.minPacketSize = ""
+                        uiState.maxPacketSize = ""
+                    }
+                }
             )
+            AnimatedField(visible = selectedObfs != "none") {
+                EditTextField(
+                    label = stringResource(R.string.server_obfs_password),
+                    value = uiState.obfsPassword,
+                    onValueChange = { uiState.obfsPassword = it }
+                )
+            }
+            AnimatedField(visible = selectedObfs == "gecko") {
+                EditTextField(
+                    label = stringResource(R.string.server_lab_min_packet_size),
+                    value = uiState.minPacketSize,
+                    onValueChange = { uiState.minPacketSize = it.filter(Char::isDigit) },
+                    keyboardType = KeyboardType.Number
+                )
+                EditTextField(
+                    label = stringResource(R.string.server_lab_max_packet_size),
+                    value = uiState.maxPacketSize,
+                    onValueChange = { uiState.maxPacketSize = it.filter(Char::isDigit) },
+                    keyboardType = KeyboardType.Number
+                )
+            }
             EditTextField(
                 label = stringResource(R.string.server_lab_port_hop),
                 value = uiState.portHopping,
@@ -742,6 +784,97 @@ private fun SectionContent(
                 value = uiState.bandwidthUp,
                 onValueChange = { uiState.bandwidthUp = it }
             )
+        }
+    }
+
+    if (uiState.showMasqueSection) {
+        SectionHeader(title = stringResource(R.string.server_section_masque))
+        FormCard {
+            EditTextField(
+                label = stringResource(R.string.server_lab_request_host_masque),
+                value = uiState.requestHost,
+                onValueChange = { uiState.requestHost = it }
+            )
+            EditTextField(
+                label = stringResource(R.string.server_lab_path_masque),
+                value = uiState.path,
+                onValueChange = { uiState.path = it }
+            )
+            EditTextField(
+                label = stringResource(R.string.server_lab_headers),
+                value = uiState.masqueHeaders,
+                onValueChange = { uiState.masqueHeaders = it },
+                minLines = 2,
+                maxLines = 8
+            )
+            EditTextField(
+                label = stringResource(R.string.server_lab_remote_dns),
+                value = uiState.masqueDns,
+                onValueChange = { uiState.masqueDns = it },
+                placeholder = "1.1.1.1, 1.0.0.1"
+            )
+            SectionSubHeader(title = stringResource(R.string.server_section_masque_warp))
+            EditTextField(
+                label = stringResource(R.string.server_lab_local_address),
+                value = uiState.masqueLocalAddress,
+                onValueChange = { uiState.masqueLocalAddress = it }
+            )
+            EditTextField(
+                label = stringResource(R.string.server_lab_masque_private_key),
+                value = uiState.masquePrivateKey,
+                onValueChange = { uiState.masquePrivateKey = it },
+                trailingIcon = { CopyToClipboardButton(value = uiState.masquePrivateKey) }
+            )
+            EditTextField(
+                label = stringResource(R.string.server_lab_masque_public_key),
+                value = uiState.masquePublicKey,
+                onValueChange = { uiState.masquePublicKey = it },
+                trailingIcon = { CopyToClipboardButton(value = uiState.masquePublicKey) }
+            )
+            EditTextField(
+                label = stringResource(R.string.server_lab_final_mask),
+                value = uiState.finalMask,
+                onValueChange = { uiState.finalMask = it },
+                minLines = 2,
+                maxLines = 10
+            )
+        }
+        SectionHeader(title = stringResource(R.string.server_section_security))
+        FormCard {
+            EditDropdownField(
+                label = stringResource(R.string.server_lab_stream_alpn),
+                selectedIndex = uiState.masqueAlpnIndex,
+                options = ServerEditUiState.MASQUE_ALPN_OPTIONS,
+                noneLabel = noneLabel,
+                onSelectedIndex = { uiState.masqueAlpnIndex = it }
+            )
+            EditTextField(
+                label = stringResource(R.string.server_lab_sni),
+                value = uiState.sni,
+                onValueChange = { uiState.sni = it }
+            )
+            AnimatedField(visible = uiState.masqueAlpn == "h2") {
+                EditDropdownField(
+                    label = stringResource(R.string.server_lab_stream_fingerprint),
+                    selectedIndex = uiState.fingerprintIndex,
+                    options = uiState.fingerprintOptions,
+                    noneLabel = noneLabel,
+                    onSelectedIndex = { uiState.fingerprintIndex = it }
+                )
+            }
+            EditTextField(
+                label = stringResource(R.string.server_lab_pinned_ca256),
+                value = uiState.pinnedCA256,
+                onValueChange = { uiState.pinnedCA256 = it },
+                trailingIcon = { CopyToClipboardButton(value = uiState.pinnedCA256) }
+            )
+            TextButton(
+                onClick = onFetchCertificate,
+                enabled = !isFetchingCertificate,
+                modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+            ) {
+                Text(text = stringResource(R.string.pinned_ca256_action_fetch))
+            }
         }
     }
 
@@ -843,24 +976,49 @@ private fun SectionContent(
                     uiState.onNetworkChanged()
                 }
             )
-            EditDropdownField(
-                label = stringResource(uiState.headerTypeLabelRes),
-                selectedIndex = uiState.headerTypeIndex,
-                options = uiState.headerTypeOptions,
-                noneLabel = noneLabel,
-                enabled = uiState.headerTypeEnabled,
-                onSelectedIndex = { uiState.headerTypeIndex = it }
-            )
-            EditTextField(
-                label = stringResource(uiState.requestHostLabelRes),
-                value = uiState.requestHost,
-                onValueChange = { uiState.requestHost = it }
-            )
+            if (uiState.network != NetworkType.XDRIVE.type) {
+                EditDropdownField(
+                    label = stringResource(uiState.headerTypeLabelRes),
+                    selectedIndex = uiState.headerTypeIndex,
+                    options = uiState.headerTypeOptions,
+                    noneLabel = noneLabel,
+                    enabled = uiState.headerTypeEnabled,
+                    onSelectedIndex = { uiState.headerTypeIndex = it }
+                )
+                EditTextField(
+                    label = stringResource(uiState.requestHostLabelRes),
+                    value = uiState.requestHost,
+                    onValueChange = { uiState.requestHost = it }
+                )
+            }
             EditTextField(
                 label = stringResource(uiState.pathLabelRes),
                 value = uiState.path,
                 onValueChange = { uiState.path = it }
             )
+            AnimatedField(visible = uiState.showXdriveSettings) {
+                EditDropdownField(
+                    label = stringResource(R.string.server_lab_xdrive_service),
+                    selectedIndex = uiState.xdriveServiceIndex,
+                    options = ServerEditUiState.XDRIVE_SERVICES,
+                    noneLabel = noneLabel,
+                    onSelectedIndex = { uiState.xdriveServiceIndex = it }
+                )
+                EditTextField(
+                    label = stringResource(R.string.server_lab_xdrive_secrets),
+                    value = uiState.xdriveSecrets,
+                    onValueChange = { uiState.xdriveSecrets = it },
+                    minLines = 2,
+                    maxLines = 8
+                )
+                EditTextField(
+                    label = stringResource(R.string.server_lab_xdrive_extra),
+                    value = uiState.xdriveExtra,
+                    onValueChange = { uiState.xdriveExtra = it },
+                    minLines = 2,
+                    maxLines = 10
+                )
+            }
             AnimatedField(visible = uiState.showKcpSettings) {
                 EditTextField(
                     label = stringResource(R.string.server_lab_kcp_mtu),

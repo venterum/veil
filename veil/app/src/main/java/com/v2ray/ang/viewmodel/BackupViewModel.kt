@@ -13,9 +13,11 @@ import com.v2ray.ang.ui.base.BaseViewModel
 import com.v2ray.ang.ui.base.ViewModelEvent
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.ZipUtil
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -32,7 +34,11 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
     }
 
     fun saveWebDavConfig(config: WebDavConfig) {
-        MmkvManager.encodeWebDavConfig(config)
+        if (!MmkvManager.encodeWebDavConfig(config)) {
+            LogUtil.e(AppConfig.TAG, "Failed to save WebDAV settings")
+            toastError(R.string.toast_failure)
+            return
+        }
         _webDavConfig.value = config
         toastSuccess(R.string.toast_success)
     }
@@ -144,7 +150,7 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    private fun backupConfigurationToCache(cacheDir: File, appName: String): Pair<Boolean, String> {
+    private suspend fun backupConfigurationToCache(cacheDir: File, appName: String): Pair<Boolean, String> {
         val dateFormatted = SimpleDateFormat(
             "yyyy-MM-dd-HH-mm-ss",
             Locale.getDefault()
@@ -153,29 +159,35 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
         val backupDir = cacheDir.absolutePath + "/$folderName"
         val outputZipFilePath = "${cacheDir.absolutePath}/$folderName.zip"
 
-        val count = MMKV.backupAllToDirectory(backupDir)
-        if (count <= 0) {
-            return Pair(false, "")
-        }
+        return withContext(Dispatchers.IO) {
+            val count = MMKV.backupAllToDirectory(backupDir)
+            if (count <= 0) {
+                return@withContext Pair(false, "")
+            }
 
-        return if (ZipUtil.zipFromFolder(backupDir, outputZipFilePath)) {
-            Pair(true, outputZipFilePath)
-        } else {
-            Pair(false, "")
+            if (ZipUtil.zipFromFolder(backupDir, outputZipFilePath)) {
+                Pair(true, outputZipFilePath)
+            } else {
+                Pair(false, "")
+            }
         }
     }
 
-    private fun performRestore(cacheDir: File, zipFile: File): Boolean {
-        val backupDir = cacheDir.absolutePath + "/${System.currentTimeMillis()}"
+    private suspend fun performRestore(cacheDir: File, zipFile: File): Boolean =
+        withContext(Dispatchers.IO) {
+            val backupDir = File(cacheDir, "restore_${System.nanoTime()}")
+            try {
+                if (!ZipUtil.unzipToFolder(zipFile, backupDir.absolutePath)) {
+                    return@withContext false
+                }
 
-        if (!ZipUtil.unzipToFolder(zipFile, backupDir)) {
-            return false
+                val count = MMKV.restoreAllFromDirectory(backupDir.absolutePath)
+                SettingsChangeManager.makeSetupGroupTab()
+                SettingsChangeManager.makeRestartService()
+                _webDavConfig.value = MmkvManager.decodeWebDavConfig()
+                count > 0
+            } finally {
+                backupDir.deleteRecursively()
+            }
         }
-
-        val count = MMKV.restoreAllFromDirectory(backupDir)
-        SettingsChangeManager.makeSetupGroupTab()
-        SettingsChangeManager.makeRestartService()
-
-        return count > 0
-    }
 }

@@ -74,7 +74,9 @@ object WgConfParser {
         config.allowedIps = peer["allowedips"]?.takeIf { it.isNotBlank() }
         config.persistentKeepalive = peer["persistentkeepalive"]?.takeIf { it.isNotBlank() }
         config.mtu = interfaceSection["mtu"]?.toIntOrNull() ?: AppConfig.WIREGUARD_LOCAL_MTU.toInt()
-        config.reserved = "0,0,0"
+        config.reserved = peer["reserved"] ?: "0,0,0"
+        config.finalMask = (peer["finalmask"] ?: peer["fm"] ?: interfaceSection["finalmask"] ?: interfaceSection["fm"])
+            ?.takeIf { it.isNotBlank() }
 
         if (detectedType == EConfigType.AMNEZIAWG) {
             config.awgJc = interfaceSection["jc"]?.toIntOrNull()

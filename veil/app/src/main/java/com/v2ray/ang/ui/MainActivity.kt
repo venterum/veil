@@ -417,7 +417,7 @@ class MainActivity : HelperBaseActivity() {
 
     private fun editServer(guid: String, profile: ProfileItem) {
         val activityClass = when (profile.configType) {
-            EConfigType.CUSTOM -> ServerCustomConfigActivity::class.java
+            EConfigType.CUSTOM, EConfigType.CUSTOM_OUTBOUND -> ServerCustomConfigActivity::class.java
             EConfigType.POLICYGROUP -> ServerGroupActivity::class.java
             EConfigType.PROXYCHAIN -> ServerProxyChainActivity::class.java
             else -> ServerActivity::class.java
@@ -515,6 +515,8 @@ class MainActivity : HelperBaseActivity() {
             R.id.import_manually_hysteria2 -> importManually(EConfigType.HYSTERIA2.value)
             R.id.import_manually_olcrtc -> importManually(EConfigType.OLCRTC.value)
             R.id.import_manually_openflux -> importManually(EConfigType.OPENFLUX.value)
+            R.id.import_manually_masque -> importManually(EConfigType.MASQUE.value)
+            R.id.import_manually_custom_outbound -> importManually(EConfigType.CUSTOM_OUTBOUND.value)
             else -> return false
         }
         return true
@@ -529,6 +531,12 @@ class MainActivity : HelperBaseActivity() {
 
             R.id.export_all -> {
                 exportAll()
+                true
+            }
+
+            R.id.tcp_ping_all -> {
+                toast(getString(R.string.connection_test_testing_count, mainViewModel.serversCache.count()))
+                mainViewModel.testAllTcpPing()
                 true
             }
 
@@ -569,6 +577,11 @@ class MainActivity : HelperBaseActivity() {
             Intent()
                 .putExtra("subscriptionId", mainViewModel.subscriptionId)
                 .setClass(this, ServerProxyChainActivity::class.java)
+        } else if (createConfigType == EConfigType.CUSTOM_OUTBOUND.value) {
+            Intent()
+                .putExtra("createConfigType", createConfigType)
+                .putExtra("subscriptionId", mainViewModel.subscriptionId)
+                .setClass(this, ServerCustomConfigActivity::class.java)
         } else {
             Intent()
                 .putExtra("createConfigType", createConfigType)

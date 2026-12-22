@@ -1,7 +1,7 @@
 // Pure Kotlin/JVM code shared by the Android app (veil/) and the Linux
 // frontends (veil-daemon consumers). Must stay free of android.* imports.
 plugins {
-    kotlin("jvm") version "2.4.0"
+    kotlin("jvm") version "2.5.0"
     `java-library`
 }
 

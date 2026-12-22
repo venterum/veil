@@ -225,15 +225,20 @@ class RoutingSettingActivity : HelperBaseComponentActivity() {
     private fun applyPreset(index: Int, blockAds: Boolean) {
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                SettingsManager.resetRoutingRulesetsFromPresets(this@RoutingSettingActivity, index, blockAds)
+                val ok = SettingsManager.resetRoutingRulesetsFromPresets(this@RoutingSettingActivity, index, blockAds)
                 withContext(Dispatchers.Main) {
-                    activePresetIndex = index
-                    activeBlockAds = blockAds
-                    viewModel.reload()
-                    toastSuccess(R.string.toast_success)
+                    if (ok) {
+                        activePresetIndex = index
+                        activeBlockAds = blockAds
+                        viewModel.reload()
+                        toastSuccess(R.string.toast_success)
+                    } else {
+                        toastError(R.string.toast_failure)
+                    }
                 }
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "Failed to apply routing preset", e)
+                withContext(Dispatchers.Main) { toastError(R.string.toast_failure) }
             }
         }
     }
@@ -245,36 +250,18 @@ class RoutingSettingActivity : HelperBaseComponentActivity() {
             toastError(R.string.toast_failure)
             return
         }
-        lifecycleScope.launch(Dispatchers.IO) {
-            val result = SettingsManager.resetRoutingRulesets(clipboard)
-            withContext(Dispatchers.Main) {
-                if (result) {
-                    activePresetIndex = SettingsManager.getRoutingPreset()
-                    activeBlockAds = SettingsManager.getRoutingBlockAds()
-                    viewModel.reload()
-                    toastSuccess(R.string.toast_success)
-                } else {
-                    toastError(R.string.toast_failure)
-                }
-            }
+        viewModel.importRulesets(clipboard) {
+            activePresetIndex = SettingsManager.getRoutingPreset()
+            activeBlockAds = SettingsManager.getRoutingBlockAds()
         }
     }
 
     private fun importQRcode() {
         launchQRCodeScanner { scanResult ->
             if (scanResult != null) {
-                lifecycleScope.launch(Dispatchers.IO) {
-                    val result = SettingsManager.resetRoutingRulesets(scanResult)
-                    withContext(Dispatchers.Main) {
-                        if (result) {
-                            activePresetIndex = SettingsManager.getRoutingPreset()
-                            activeBlockAds = SettingsManager.getRoutingBlockAds()
-                            viewModel.reload()
-                            toastSuccess(R.string.toast_success)
-                        } else {
-                            toastError(R.string.toast_failure)
-                        }
-                    }
+                viewModel.importRulesets(scanResult) {
+                    activePresetIndex = SettingsManager.getRoutingPreset()
+                    activeBlockAds = SettingsManager.getRoutingBlockAds()
                 }
             }
         }
@@ -451,6 +438,7 @@ private fun RoutingSettingScreen(
     onRemoveAsset: (String) -> Unit
 ) {
     val rulesets by viewModel.rulesetsFlow.collectAsStateWithLifecycle()
+    val rulesLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val assets by assetViewModel.assetsFlow.collectAsStateWithLifecycle()
     val domainStrategy by domainStrategyState.collectAsStateWithLifecycle()
     val geoFilesSource by geoFilesSourceState.collectAsStateWithLifecycle()
@@ -496,7 +484,7 @@ private fun RoutingSettingScreen(
             AppTopBar(
                 title = stringResource(R.string.routing_settings_title),
                 onBackClick = onBackClick,
-                isLoading = downloadState.isRunning,
+                isLoading = downloadState.isRunning || rulesLoading,
                 actions = {
                     Box {
                         IconButton(onClick = { showMenu = true }) {

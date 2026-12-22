@@ -10,7 +10,11 @@ enum class Language(val code: String) {
     PERSIAN("fa"),
     ARABIC("ar"),
     BANGLA("bn"),
-    BAKHTIARI("bqi-rIR");
+    BAKHTIARI("bqi-rIR"),
+    AZERBAIJANI("az"),
+    PORTUGUESE_BR("pt-rBR"),
+    PORTUGUESE_PT("pt-rPT"),
+    PASHTO("ps");
 
     companion object {
         fun fromCode(code: String): Language {

@@ -22,6 +22,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.AssetUrlItem
 import com.v2ray.ang.extension.toast
+import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.extension.toastSuccess
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.base.BaseComponentActivity
@@ -80,10 +81,34 @@ class UserAssetUrlActivity : BaseComponentActivity() {
     }
 
     private fun saveServer(remarks: String, url: String): Boolean {
-        var assetItem = MmkvManager.decodeAsset(editAssetId)
-        var assetId = editAssetId
-        if (assetItem != null) {
-            val file = extDir.resolve(assetItem.remarks)
+        val existing = MmkvManager.decodeAsset(editAssetId)
+        val assetItem = existing ?: AssetUrlItem()
+        val assetId = if (existing != null) editAssetId else Utils.getUuid()
+
+        if (TextUtils.isEmpty(remarks)) {
+            toast(R.string.sub_setting_remarks)
+            return false
+        }
+        if (TextUtils.isEmpty(url)) {
+            toast(R.string.title_url)
+            return false
+        }
+        val assetList = MmkvManager.decodeAssetUrls()
+        if (assetList.any { it.assetUrl.remarks == remarks && it.guid != assetId }) {
+            toast(R.string.msg_remark_is_duplicate)
+            return false
+        }
+
+        val oldRemarks = assetItem.remarks
+        assetItem.remarks = remarks
+        assetItem.url = url
+        if (!MmkvManager.encodeAsset(assetId, assetItem)) {
+            toastError(R.string.toast_failure)
+            return false
+        }
+        // Invalidate an existing download only after the edited source was saved.
+        if (oldRemarks.isNotEmpty() && oldRemarks != remarks) {
+            val file = extDir.resolve(oldRemarks)
             if (file.exists()) {
                 try {
                     file.delete()
@@ -91,29 +116,7 @@ class UserAssetUrlActivity : BaseComponentActivity() {
                     LogUtil.e(AppConfig.TAG, "Failed to delete asset file: ${file.path}", e)
                 }
             }
-        } else {
-            assetId = Utils.getUuid()
-            assetItem = AssetUrlItem()
         }
-
-        assetItem.remarks = remarks
-        assetItem.url = url
-
-        val assetList = MmkvManager.decodeAssetUrls()
-        if (assetList.any { it.assetUrl.remarks == assetItem.remarks && it.guid != assetId }) {
-            toast(R.string.msg_remark_is_duplicate)
-            return false
-        }
-        if (TextUtils.isEmpty(assetItem.remarks)) {
-            toast(R.string.sub_setting_remarks)
-            return false
-        }
-        if (TextUtils.isEmpty(assetItem.url)) {
-            toast(R.string.title_url)
-            return false
-        }
-
-        MmkvManager.encodeAsset(assetId, assetItem)
         toastSuccess(R.string.toast_success)
         finish()
         return true

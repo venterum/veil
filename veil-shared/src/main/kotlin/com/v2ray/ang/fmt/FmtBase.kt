@@ -40,8 +40,11 @@ open class FmtBase {
      * @return a map of query parameters
      */
     fun getQueryParam(uri: URI): Map<String, String> {
+        // Split each pair on the first '=' only: RFC 3986 allows '=' inside a query value
+        // (e.g. path=/ws?ed=2048 or base64 padding). Pairs without '=' carry no value; skip them.
         return uri.rawQuery.split("&")
-            .associate { it.split("=").let { (k, v) -> k to TextCodec.decodeURIComponent(v) } }
+            .filter { it.contains("=") }
+            .associate { it.split("=", limit = 2).let { (k, v) -> k to TextCodec.decodeURIComponent(v) } }
     }
 
     /**
@@ -55,6 +58,7 @@ open class FmtBase {
         config.headerType = queryParam["headerType"]
         config.host = queryParam["host"]
         config.path = queryParam["path"]
+        config.headers = queryParam["headers"]
 
         config.seed = queryParam["seed"]
         config.kcpMtu = queryParam["mtu"]?.toIntOrNull()

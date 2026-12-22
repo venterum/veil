@@ -37,6 +37,7 @@ import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.RulesetItem
 import com.v2ray.ang.extension.nullIfBlank
 import com.v2ray.ang.extension.toast
+import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.extension.toastSuccess
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.base.BaseComponentActivity
@@ -53,6 +54,12 @@ import androidx.lifecycle.lifecycleScope
 import java.util.UUID
 
 private val ROUTING_NETWORK_OPTIONS = listOf("tcp", "udp", "tcp,udp")
+
+internal fun resolveRoutingDomains(text: String, original: List<String>?): List<String>? {
+    // Do not parse the display string again: a saved regexp can contain commas.
+    if (text == original?.joinToString(",").orEmpty()) return original
+    return text.split(',').map(String::trim).filter(String::isNotEmpty).takeIf { it.isNotEmpty() }
+}
 
 class RoutingEditActivity : BaseComponentActivity() {
     private val position by lazy { intent.getIntExtra("position", -1) }
@@ -90,7 +97,10 @@ class RoutingEditActivity : BaseComponentActivity() {
         if (position < 0 && rulesetItem.id.isEmpty()) {
             rulesetItem.id = UUID.randomUUID().toString()
         }
-        SettingsManager.saveRoutingRuleset(position, rulesetItem)
+        if (!SettingsManager.saveRoutingRuleset(position, rulesetItem)) {
+            toastError(R.string.toast_failure)
+            return false
+        }
         toastSuccess(R.string.toast_success)
         finish()
         return true
@@ -148,11 +158,7 @@ private fun RoutingEditScreen(
         rulesetItem.apply {
             this.remarks = remarks
             this.locked = locked
-            this.domain = domain.nullIfBlank()
-                ?.split(",")
-                ?.map { it.trim() }
-                ?.filter { it.isNotEmpty() }
-                ?.takeIf { it.isNotEmpty() }
+            this.domain = resolveRoutingDomains(domain, initial?.domain)
             this.ip = ip.nullIfBlank()
                 ?.split(",")
                 ?.map { it.trim() }

@@ -52,6 +52,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.filled.VpnLock
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupScope
@@ -178,6 +179,7 @@ private fun OverflowMenu(
         R.id.search_view to (R.string.menu_item_search to Icons.Filled.Search),
         R.id.service_restart to (R.string.title_service_restart to Icons.Filled.RestartAlt),
         R.id.sub_update to (R.string.title_sub_update to Icons.Filled.CloudDownload),
+        R.id.tcp_ping_all to (R.string.title_ping_all_server to Icons.Filled.NetworkPing),
         R.id.real_ping_all to (R.string.title_real_ping_all_server to Icons.Filled.NetworkPing),
         R.id.sort_by_test_results to (R.string.title_sort_by_test_results to Icons.AutoMirrored.Filled.Sort),
         R.id.locate_selected_config to (R.string.title_locate_selected_config to Icons.Filled.MyLocation),
@@ -244,6 +246,8 @@ private fun AddConfigSheet(
         AddConfigAction(R.id.import_manually_http, R.string.add_config_http, Icons.Filled.Language, MaterialShapes.Circle.toShape()),
         AddConfigAction(R.id.import_manually_olcrtc, R.string.add_config_olcrtc, Icons.Filled.Videocam, MaterialShapes.Clover4Leaf.toShape()),
         AddConfigAction(R.id.import_manually_openflux, R.string.add_config_openflux, Icons.Filled.Cloud, MaterialShapes.Ghostish.toShape()),
+        AddConfigAction(R.id.import_manually_masque, R.string.add_config_masque, Icons.Filled.VpnLock, MaterialShapes.Cookie9Sided.toShape()),
+        AddConfigAction(R.id.import_manually_custom_outbound, R.string.add_config_custom_outbound, Icons.Filled.Language, MaterialShapes.Circle.toShape()),
     )
 
     ModalBottomSheet(

@@ -23,7 +23,7 @@ object Hysteria2Fmt : FmtBase() {
         val uri = URI(TextCodec.fixIllegalUrl(str))
         config.remarks = TextCodec.decodeURIComponent(uri.fragment.orEmpty()).let { it.ifEmpty { "none" } }
         config.server = uri.idnHost
-        config.serverPort = uri.port.toString()
+        config.serverPort = (if (uri.port == -1) AppConfig.DEFAULT_PORT else uri.port).toString()
         config.password = uri.userInfo
         config.security = AppConfig.TLS
         config.network = NetworkType.HYSTERIA.type
@@ -34,12 +34,19 @@ object Hysteria2Fmt : FmtBase() {
             getItemFormQuery(config, queryParam)
 
             config.security = queryParam["security"] ?: AppConfig.TLS
+            config.obfs = queryParam["obfs"]?.takeIf { !it.equals("none", ignoreCase = true) }
             config.obfsPassword = queryParam["obfs-password"]
+            config.minPacketSize = queryParam["minPacketSize"]
+            config.maxPacketSize = queryParam["maxPacketSize"]
             config.portHopping = queryParam["mport"]
             if (config.portHopping.isNotNullEmpty()) {
                 config.portHoppingInterval = queryParam["mportHopInt"]
             }
             config.pinnedCA256 = queryParam["pinSHA256"]
+            if (config.isGeckoObfs()) {
+                if (config.minPacketSize.isNullOrEmpty()) config.minPacketSize = "512"
+                if (config.maxPacketSize.isNullOrEmpty()) config.maxPacketSize = "1200"
+            }
 
         }
 
@@ -60,45 +67,17 @@ object Hysteria2Fmt : FmtBase() {
         config.alpn?.nullIfBlank()?.let { dicQuery["alpn"] = it }
         config.insecure.let { dicQuery["insecure"] = if (it == true) "1" else "0" }
 
-        if (config.obfsPassword.isNotNullEmpty()) {
-            dicQuery["obfs"] = "salamander"
+        val isGecko = config.isGeckoObfs()
+        if (config.obfsPassword.isNotNullEmpty() && !config.obfs.equals("none", ignoreCase = true)) {
+            dicQuery["obfs"] = if (isGecko) "gecko" else "salamander"
             dicQuery["obfs-password"] = config.obfsPassword.orEmpty()
+            if (isGecko) {
+                config.minPacketSize?.let { dicQuery["minPacketSize"] = it }
+                config.maxPacketSize?.let { dicQuery["maxPacketSize"] = it }
+            }
         }
         if (config.portHopping.isNotNullEmpty()) {
             dicQuery["mport"] = config.portHopping.orEmpty()
-        }
-        if (config.portHoppingInterval.isNotNullEmpty()) {
-            val rawInterval = config.portHoppingInterval?.trim().nullIfBlank()
-            val interval = if (rawInterval == null) {
-                null
-            } else {
-                val singleValue = rawInterval.toIntOrNull()
-                if (singleValue != null) {
-                    if (singleValue < 5) {
-                        null
-                    } else {
-                        rawInterval
-                    }
-                } else {
-                    val parts = rawInterval.split('-')
-                    if (parts.size == 2) {
-                        val start = parts[0].trim().toIntOrNull()
-                        val end = parts[1].trim().toIntOrNull()
-                        if (start != null && end != null) {
-                            val minStart = maxOf(5, start)
-                            val minEnd = maxOf(minStart, end)
-                            (minStart + minEnd) / 2
-                        } else {
-                            null
-                        }
-                    } else {
-                        null
-                    }
-                }
-            }
-            if (interval != null) {
-                dicQuery["mportHopInt"] = interval.toString()
-            }
         }
         if (config.pinnedCA256.isNotNullEmpty()) {
             dicQuery["pinSHA256"] = config.pinnedCA256.orEmpty()

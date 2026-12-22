@@ -51,7 +51,7 @@ An open-source Xray client for Android. Supports the standard Xray protocols, **
 
 ## Features
 
-- **Protocols** — VMess, VLESS, Shadowsocks, Trojan, SOCKS, HTTP, WireGuard and Hysteria2, plus three tunnelled profile types: AmneziaWG, olcRTC and OpenFlux.
+- **Protocols** — VMess, VLESS (with xdrive transport), MASQUE/WARP, Shadowsocks, Trojan, SOCKS, HTTP, WireGuard and Hysteria2 (Salamander/Gecko), plus three tunnelled profile types: AmneziaWG, olcRTC and OpenFlux.
 - **AmneziaWG** — AWG 1.5–3.x obfuscation, import from `.conf` / `amneziawg://` / `vpn://`, and a native `amneziawg-go` device over a gVisor netstack (primary profile only for now).
 - **olcRTC** — Jitsi / Telemost / WbStream carriers; DataChannel / VP8 / SEI transports.
 - **OpenFlux** — Yandex Docs / Volga / Board / MAX / Cups.online / Mail.ru / Avito transports through the upstream OpenFlux mobile bridge; requires a self-hosted exit node.
@@ -60,7 +60,7 @@ An open-source Xray client for Android. Supports the standard Xray protocols, **
 - **Routing** — one-tap presets (bypass RU / CN / IR), ad and tracker blocking, per-app proxy, custom rules, GeoIP / Geosite asset downloads.
 - **Subscriptions** — URL import with custom HTTP headers and HWID, per-subscription update and ping.
 - **Import / export** — QR codes, clipboard, files, share links, `v2rayng://install-sub`, backup and restore.
-- **Interface** — Material 3 Expressive, AMOLED theme, nine languages, home-screen widget. No analytics or telemetry.
+- **Interface** — Material 3 Expressive, AMOLED theme, thirteen languages, home-screen widget. No analytics or telemetry.
 
 ## Install
 
